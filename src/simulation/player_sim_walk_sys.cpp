@@ -47,6 +47,13 @@
  * elevation cells of ase-gis at origin plus place (PhysicsGrndCalcSystem) and holds the capsule against the quads
  * they answer (PhysicsWalkCntcSystem).
  *
+ * THE HEIGHT IS A WORLD HEIGHT. The frame origin of ase-physics carries x and z only and stands at world height 0
+ * (PhysicsInpWalkFrmComponent), the cells of ase-gis answer world heights, and HUB_PHYS_STAND_Y comes back as a
+ * world height (PhysicsHubStndPubSystem). The figure therefore files its height as it is; the plate level only
+ * tells PASS B whether the plate moved. Filed above the level, the body was registered one plate height too low
+ * and taken back one plate height too high: the figure hovered by exactly TRN_FLAT_HGT (PLAN_ASE_VIVARIUM_PHASE_11_TERR
+ * P.1).
+ *
  * WHEN THE FRAME IS LAID AGAIN. A figure without a frame, a figure whose plate or plate frame changed, a figure
  * that left its plate, an unbound figure that walked more than PLR_WALK_FRAME_REACH_CHUNKS chunks from its frame
  * corner, and every figure another system marked PlayerWalkRplcTag. Laying raises the placement count.
@@ -284,8 +291,9 @@ void PlayerSimWalkSystem::tick(ecs::Registry& registry, float /*dt*/) {
         placement.owner = area.plate;
         placement.seq += 1;
         registry.emplace_or_replace<PlayerBodyReqTag>(figure);
-        log::debug("[PlayerSimWalkSystem] Figure {} placed on plate {} (placement {})",
-                   static_cast<uint32_t>(figure), area.plate, placement.seq);
+        log::debug("[PlayerSimWalkSystem] Figure {} placed on plate {} at level {} m (placement {}), height filed "
+                   "as world height",
+                   static_cast<uint32_t>(figure), area.plate, area.level, placement.seq);
     }
 
     /**
@@ -310,9 +318,9 @@ void PlayerSimWalkSystem::tick(ecs::Registry& registry, float /*dt*/) {
     registry.clear<PlayerWalkRplcTag>();
 
     /**
-     * PASS E: file the wish relative to the frame. The place counts whole chunks from the frame chunk, the
-     * height from the frame level; the frame origin goes along, so ase-physics asks the ase-gis cells under the
-     * figure's world place.
+     * PASS E: file the wish relative to the frame. The place counts whole chunks from the frame chunk; the
+     * height is the world height, because the origin of ase-physics stands at world height 0; the frame origin
+     * goes along, so ase-physics asks the ase-gis cells under the figure's world place.
      */
     for (auto [figure, frame, placement, pos, wish] :
          registry.view<PlayerStaFrmComponent, PlayerStaPlcmComponent, PlayerStaPosComponent,
@@ -321,7 +329,7 @@ void PlayerSimWalkSystem::tick(ecs::Registry& registry, float /*dt*/) {
         auto& walk = registry.get_or_emplace<PlayerBufWalkComponent>(figure);
         walk.x = static_cast<float>(pos.chunk_x - frame.chunk_x) * chunk_edge + pos.local_x - frame.off_x;
         walk.z = static_cast<float>(pos.chunk_z - frame.chunk_z) * chunk_edge + pos.local_z - frame.off_z;
-        walk.y = pos.y - frame.level;
+        walk.y = pos.y;
         // The WISH goes to ase-physics, never the speed it granted last beat: filed back, the granted speed
         // would be asked for again and a body slowed by water or a slope would never come to rest (B0818).
         walk.vel_x = wish.vx;

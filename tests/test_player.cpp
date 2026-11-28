@@ -585,6 +585,47 @@ TEST_CASE("PlayerSimStndSystem takes the stand answer of ase-physics back, and o
     CHECK(pos.local_x == doctest::Approx(26.0f));
 }
 
+TEST_CASE("usecase:101588: a figure on a plate stands on the ground, the plate height counts once (P.1)") {
+    // PLAN_ASE_VIVARIUM_PHASE_11_TERR P.1, the hover bug: the frame origin of ase-physics stands at world height 0
+    // (PhysicsInpWalkFrmComponent) and HUB_PHYS_STAND_Y is a world height (PhysicsHubStndPubSystem). The plate
+    // level 0.31 is the TRN_FLAT_HGT of the run of 2026-11-27 (lvl 0.30966005), rounded.
+    ase::ecs::Registry registry;
+    auto entity = do_spawn_request(registry, "plate_height_test", 20.0f, 5.0f);
+    REQUIRE(entity != ase::ecs::NullEntity);
+    const float plate_level = 0.31f;
+    auto& pos = registry.get<PlayerStaPosComponent>(entity);
+    pos.y = plate_level;
+    auto& area = registry.emplace<PlayerInpAreaComponent>(entity);
+    area.level = plate_level;
+    area.x = 20.0f;
+    area.z = 5.0f;
+    area.plate = static_cast<uint32_t>(registry.create());
+    PlayerSimWalkSystem walk;
+    PlayerSimStndSystem stnd;
+
+    walk.tick(registry, 0.0f);
+    REQUIRE(registry.all_of<PlayerStaFrmComponent, PlayerBufWalkComponent>(entity));
+    CHECK(registry.get<PlayerStaFrmComponent>(entity).level == doctest::Approx(plate_level));
+    // RED when: the height is filed above the plate level. ase-physics would register the body at 0 m and stand
+    // it on the world ground of 0.31 m.
+    CHECK(registry.get<PlayerBufWalkComponent>(entity).y == doctest::Approx(plate_level));
+
+    // ase-physics stands the body on the ground of the plate, a world height: the sole is the body origin.
+    answer_as_physics(registry, entity, 0.0f, true);
+    registry.get<PlayerInpStndComponent>(entity).y = plate_level;
+    stnd.tick(registry, 0.0f);
+
+    // RED when: the answer is added to the plate level - the figure hovers by exactly the plate height (0.62 m).
+    CHECK(math::abs(pos.y - plate_level) <= 0.002f);
+    CHECK(registry.get<PlayerStaPhysComponent>(entity).on_ground);
+
+    // A second step keeps the height: filed and taken back, it never grows by the level.
+    walk.tick(registry, 0.0f);
+    answer_as_physics(registry, entity, 0.0f, true);
+    stnd.tick(registry, 0.0f);
+    CHECK(math::abs(pos.y - plate_level) <= 0.002f);
+}
+
 TEST_CASE("usecase:101588: the figure takes the speed ase-physics granted and files its own wish, never the answer") {
     ase::ecs::Registry registry;
     auto entity = do_spawn_request(registry, "wade_test", 20.0f, 5.0f);

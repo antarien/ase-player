@@ -49,10 +49,12 @@
  * wish of the last tick, and the gait band reads the slower speed.
  *
  * THE FRAME. The answer stands in metres from the frame origin the figure filed: the origin is the chunk
- * PlayerStaFrmComponent names plus the metres within it, the height is measured from its level. Adding the
- * answer to the metres within the origin chunk and carrying whole chunks into the address keeps the local
- * metres inside [0, edge) and the sum small, so no step is swallowed by the float precision of a far place
- * (the cut of S2b 2026-08-11).
+ * PlayerStaFrmComponent names plus the metres within it. Adding the answer to the metres within the origin chunk
+ * and carrying whole chunks into the address keeps the local metres inside [0, edge) and the sum small, so no step
+ * is swallowed by the float precision of a far place (the cut of S2b 2026-08-11). The height is a world height:
+ * the frame origin of ase-physics stands at world height 0 (PhysicsInpWalkFrmComponent) and HUB_PHYS_STAND_Y
+ * is written as one (PhysicsHubStndPubSystem); it is taken as it is, never added to the plate level, which
+ * lifted a figure on a plate by exactly TRN_FLAT_HGT (PLAN_ASE_VIVARIUM_PHASE_11_TERR P.1).
  *
  * THE GROUND IS STATED, NOT COMPUTED. Every taken answer first clears the ground contact; the second pass sets
  * it again on exactly the figures whose answer carries the mark HUB_PHYS_STAND_GRND, one view per state.
@@ -247,10 +249,10 @@ void PlayerSimStndSystem::tick(ecs::Registry& registry, float /*dt*/) {
         pos.local_z = along_z - cells_z * chunk_edge;
 
         /**
-         * STEP 4: The height above the frame level and the speed of the body as ase-physics granted it, after wall
-         * and water; the ground contact is cleared here and stated again in PASS 2.
+         * STEP 4: The world height and the speed of the body as ase-physics granted it, after wall and water; the
+         * ground contact is cleared here and stated again in PASS 2.
          */
-        pos.y = frame.level + stand.y;
+        pos.y = stand.y;
         vel.vx = granted.vel_x;
         vel.vy = stand.vel_y;
         vel.vz = granted.vel_z;
