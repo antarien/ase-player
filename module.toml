@@ -10,7 +10,7 @@ layer = 3
 api_version = 4
 
 [dependencies]
-ase-hub = "^00.04"
+ase-hub = "^00.05"
 
 [dependencies.optional]
 
