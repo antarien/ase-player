@@ -673,6 +673,49 @@ TEST_CASE("usecase:101588: the figure takes the speed ase-physics granted and fi
     CHECK(vel.vx == doctest::Approx(1.0f));
 }
 
+TEST_CASE("usecase:5932: a figure walking into a stone stays where ase-physics held it and keeps its wish (P.7)") {
+    // PLAN_ASE_VIVARIUM_PHASE_11_TERR P.7, A-18: PhysicsWalkHullSystem holds the capsule in front of the hull of a
+    // camp stone and takes the speed into it; HUB_PHYS_STAND carries that place and speed. ase-player has no system
+    // of its own for it: PlayerSimStndSystem takes the held place over, and the wish of the legs stays.
+    ase::ecs::Registry registry;
+    auto entity = do_spawn_request(registry, "stone_test", 20.0f, 5.0f);
+    REQUIRE(entity != ase::ecs::NullEntity);
+    PlayerSimWalkSystem walk;
+    PlayerSimStndSystem stnd;
+    walk.tick(registry, 0.0f);
+    auto& wish = registry.get<PlayerStaVelWishComponent>(entity);
+    auto& vel = registry.get<PlayerStaVelComponent>(entity);
+    auto& pos = registry.get<PlayerStaPosComponent>(entity);
+    wish.vx = 2.0f;
+    wish.vz = 0.5f;
+    walk.tick(registry, 0.0f);
+
+    // The free step: ase-physics stands the body where the figure filed it.
+    answer_as_physics(registry, entity, 0.0f, true);
+    stnd.tick(registry, 0.0f);
+    const float free_x = static_cast<float>(pos.chunk_x) * TEST_CHUNK_EDGE_M + pos.local_x;
+
+    // The stone: ase-physics held the body 0.3 m short of the filed place and took the speed east, the speed north
+    // along the face stays.
+    const float held_short = 0.3f;
+    walk.tick(registry, 0.0f);
+    answer_as_physics(registry, entity, 0.0f, true);
+    registry.get<PlayerInpStndComponent>(entity).x -= held_short;
+    auto& granted = registry.get<PlayerInpStndVlcyComponent>(entity);
+    granted.vel_x = 0.0f;
+    granted.vel_z = 0.5f;
+    stnd.tick(registry, 0.0f);
+
+    // RED when: the figure takes its own filed place over the held one - it would stand inside the stone.
+    CHECK(static_cast<float>(pos.chunk_x) * TEST_CHUNK_EDGE_M + pos.local_x == doctest::Approx(free_x - held_short));
+    // RED when: the speed into the stone survives - the gait would show a run against a wall.
+    CHECK(vel.vx == doctest::Approx(0.0f));
+    CHECK(vel.vz == doctest::Approx(0.5f));
+    // RED when: the hold of the stone overwrites the wish - the figure could not walk on once the way is free.
+    CHECK(wish.vx == doctest::Approx(2.0f));
+    CHECK(wish.vz == doctest::Approx(0.5f));
+}
+
 TEST_CASE("usecase:101588: the pace is the speed of the whole stick, whatever share of it the stick gives") {
     ase::ecs::Registry registry;
     auto figure = registry.create();
