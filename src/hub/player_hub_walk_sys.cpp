@@ -12,8 +12,8 @@
  * @category    hub
  * @schedule    Dynamics
  * @created     2026-11-14
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-11-30
+ * @version     00.01.43.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -193,6 +193,9 @@ void PlayerHubWalkSystem::tick(ecs::Registry& registry, float /*dt*/) {
     for (auto [figure, walk, origin, placement] :
          registry.view<PlayerBufWalkComponent, PlayerBufWalkFrmComponent, PlayerStaPlcmComponent>().each()) {
         hub::row_adopt(registry, figure, "HUB_PHYS_WALK"_hs);
+        // The mark of every walking body (PLAN_ASE_VIVARIUM_PHASE_11_TERR P.3): ase-physics walks the mark, so the
+        // figure walks on in the same capsule when the kind under it changes to HUB_PHYS_WALK_CHR of ase-character.
+        hub::row_tag(registry, figure, "HUB_PHYS_WALK_BODY"_hs);
         const auto owner = static_cast<uint32_t>(figure);
         hub::set_u32(registry, owner, "HUB_PHYS_WALK_OWNER"_hs, placement.owner);
         hub::set_f32(registry, owner, "HUB_PHYS_WALK_ORIGIN_X"_hs, origin.origin_x);

@@ -11,7 +11,7 @@
  * @category    state
  * @schedule    Dynamics
  * @created     2026-01-22
- * @modified    2026-11-04
+ * @modified    2026-11-30
  * @version     00.01.42.00092 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
@@ -153,8 +153,6 @@
 #include <ase/player/types.hpp>
 // Hub for HUB Pattern
 #include <ase/hub/api.hpp>
-// Sentinel-Praedikat fuer den Erststempel-Guard (is_not_found erkennt den UNSET-Hub-Wert)
-#include <ase/types/types.hpp>
 // Logging
 #include <ase/log/log.hpp>
 // Math
@@ -209,12 +207,16 @@ void PlayerStaChnkSystem::tick(ecs::Registry& registry, float /*dt*/) {
          * world-Mengenleser auf PLR_CHK_*): eine Figur, die ihre STARTWABE nie verlaesst,
          * wechselt nie - und bekam deshalb NIE einen PLR_CHK-Sternwert. Der alte Direktleser
          * (Component) sah sie trotzdem; jeder hub::get-Leser verloere sie STILL. Deshalb
-         * stempelt der Erzeuger jetzt auch den ERSTZUSTAND: is_not_found erkennt die noch nie
-         * beschriebene Zeile am UNSET-Sentinel, den nur ein Hub-Wert traegt.
+         * stempelt der Erzeuger jetzt auch den ERSTZUSTAND: hub::is_measured verneint die
+         * noch nie von diesem Erzeuger beschriebene Zeile, auch eine bloss deklarierte.
          */
         uint32_t owner_probe = static_cast<uint32_t>(entity);
         if (new_chunk_x != chunk.chunk_x || new_chunk_z != chunk.chunk_y ||
-            types::is_not_found(hub::get(registry, owner_probe, "PLR_CHK_X"_hs))) {
+            !hub::is_measured(registry, owner_probe, "PLR_CHK_X"_hs)) {
+            // ONE LINE PER CROSSING (Phase 12 PERF): the window run proves the walk over chunk borders from this
+            // edge; PlayerChnkChgdTag stays once laid, so its count in PlayerLogObsvSystem says only that one fell.
+            log::debug("[PlayerStaChnkSystem] figure {} crossed chunk {},{} -> {},{}", owner_probe, chunk.chunk_x,
+                       chunk.chunk_y, new_chunk_x, new_chunk_z);
             chunk.chunk_x = new_chunk_x;
             chunk.chunk_y = new_chunk_z;
 
