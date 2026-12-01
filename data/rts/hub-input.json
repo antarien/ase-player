@@ -1,0 +1,8 @@
+{
+  "$schema": "rts-hub-input-schema.json",
+  "_usecase": "usecase:101557 - receive a spawn request",
+
+  "description": "INPUT: hub values ase-player READS from other modules. The spawn request, body and ground rows are laid per entity by their owner modules; the protocol constants (TER_CONST_CHUNK_SIZE and the others) come from hub_constants.json, which the runner publishes once before startup, so the standalone run needs no further source.",
+
+  "sources": {}
+}

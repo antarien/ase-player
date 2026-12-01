@@ -1,0 +1,33 @@
+{
+  "$schema": "rts-verification-schema.json",
+  "_usecase": "usecase:101557 - receive a spawn request",
+  "$comment": "Standard checks of ase-player. PlayerLifeSpwnSystem::on_start lays ONE manager entity when none exists (player_life_spwn_sys.cpp). A figure has one gait: PlayerStaGaitSystem lays one of the three gait tags with emplace_or_replace and removes the other two in the same step (player_sta_gait_sys.cpp). PlayerChnkCnstSynSystem reads TER_CONST_CHUNK_SIZE from hub::GLOBAL and without it no world position is converted (player_chnk_cnst_syn_sys.cpp, player_sim_wrld_sys.cpp). A player problem is added here as a rule (\"as a player ...\").",
+
+  "description": "Verification rules for the standard test of ase-player",
+
+  "entity_count_expectations": {
+    "one_manager": {
+      "tag": "PlayerMgrTag",
+      "expected": 1,
+      "description": "PlayerLifeSpwnSystem lays exactly one manager entity at start, a second start finds the first by view<PlayerMgrTag>"
+    }
+  },
+
+  "tag_consistency": {
+    "gait_exclusive": {
+      "exclusive_tags": ["PlayerGaitStndTag", "PlayerGaitWalkTag", "PlayerGaitRunTag"],
+      "severity": "error",
+      "description": "a figure stands, walks or runs, never two at once (PlayerStaGaitSystem removes the other two tags when it lays one)"
+    }
+  },
+
+  "field_constraints": {
+    "chunk_size_published": {
+      "owner": "global",
+      "field": "TER_CONST_CHUNK_SIZE",
+      "constraint": "> 0",
+      "severity": "error",
+      "description": "the terrain chunk edge is a positive protocol constant; PlayerChnkCnstSynSystem lays it on the manager row and PlayerSimWrldSystem converts no world position without it"
+    }
+  }
+}

@@ -7,9 +7,11 @@ ASE TEST CONFIGURATION
 
 @module      ase-player
 @layer       3 (Module)
+@usecase     usecase:101557 - receive a spawn request
+@actor       Player Presence Steward (PLAYPRESTE)
 @created     2025-01-30
-@modified    2025-01-30
-@version     00.01.42.00092 [feat]
+@modified    2026-12-01
+@version     00.01.42.00093 [feat]
 
 Copyright (c) Jan Ohlmann. All rights reserved.
 Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -100,3 +102,27 @@ set_target_properties(${PROJECT_NAME}-mig-test PROPERTIES
 )
 
 add_test(NAME ${PROJECT_NAME}-mig-test COMMAND ${PROJECT_NAME}-mig-test)
+
+#[[
+STANDARD MODULE TEST (register B1429, ARCH_ASE_MOD_TESTS)
+The generic CLI simulation of ase::tests::run with the ONE adapter ModuleTestAdapter: it composes
+PlayerModule alone, resolves the tags from codegen.json and judges data/rts/verification.json.
+Exit code 1 when a rule is violated. A problem a player saw is added to verification.json as a rule.
+The RTS directory is baked in absolute: `ase tests` starts the binary directly, with no flag.
+]]
+add_executable(${PROJECT_NAME}-standard-test test_player_standard.cpp)
+target_link_libraries(${PROJECT_NAME}-standard-test PRIVATE
+    ase::player
+    ase::hub
+    ase::tests
+)
+target_compile_definitions(${PROJECT_NAME}-standard-test
+    PRIVATE ASE_MODULE_TEST_RTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../data/rts"
+)
+set_target_properties(${PROJECT_NAME}-standard-test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+)
+add_test(NAME ${PROJECT_NAME}-standard-test
+    COMMAND ${PROJECT_NAME}-standard-test --rts ${CMAKE_CURRENT_SOURCE_DIR}/../data/rts
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
