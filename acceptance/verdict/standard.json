@@ -1,0 +1,53 @@
+{
+  "build": "standard",
+  "criteria": [
+    {
+      "counter_broke": true,
+      "counter_detail": "",
+      "drawn_ranges": 0,
+      "fault": "",
+      "file": "verification.json",
+      "id": "STD-PLAYER-0001",
+      "nominal_detail": "count one_manager: PlayerMgrTag 1/1, 1 ticks judged, 0 with a violation",
+      "nominal_measured": 0.0,
+      "nominal_passed": true,
+      "property_held": true,
+      "red": false,
+      "state": "active",
+      "statement": "PlayerLifeSpwnSystem lays exactly one manager entity at start, a second start finds the first by view<PlayerMgrTag>"
+    },
+    {
+      "counter_broke": true,
+      "counter_detail": "",
+      "drawn_ranges": 0,
+      "fault": "",
+      "file": "verification.json",
+      "id": "STD-PLAYER-0002",
+      "nominal_detail": "exclusive gait_exclusive: 0 carriers, 0 with several, 4 ticks judged, 0 with a violation",
+      "nominal_measured": 0.0,
+      "nominal_passed": true,
+      "property_held": true,
+      "red": false,
+      "state": "active",
+      "statement": "a figure stands, walks or runs, never two at once (PlayerStaGaitSystem removes the other two tags when it lays one)"
+    },
+    {
+      "counter_broke": true,
+      "counter_detail": "",
+      "drawn_ranges": 0,
+      "fault": "",
+      "file": "verification.json",
+      "id": "STD-PLAYER-0003",
+      "nominal_detail": "field chunk_size_published: global, published, 4 ticks judged, 0 with a violation",
+      "nominal_measured": 0.0,
+      "nominal_passed": true,
+      "property_held": true,
+      "red": false,
+      "state": "active",
+      "statement": "the terrain chunk edge is a positive protocol constant; PlayerChnkCnstSynSystem lays it on the manager row and PlayerSimWrldSystem converts no world position without it"
+    }
+  ],
+  "module": "ase-player",
+  "red": [],
+  "written_unix": 1796168540
+}
