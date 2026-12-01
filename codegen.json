@@ -425,6 +425,9 @@
             "key": "HUB_PLR_MIG_STG_SNAP"
         },
         {
+            "key": "HUB_PLR_MOTN_GAIT"
+        },
+        {
             "key": "HUB_PLR_MOTN_PACE"
         },
         {
@@ -511,6 +514,7 @@
                 "PlayerStaEcoComponent",
                 "PlayerStaEpchComponent",
                 "PlayerStaFrmComponent",
+                "PlayerStaGaitComponent",
                 "PlayerStaIdntComponent",
                 "PlayerStaInvComponent",
                 "PlayerStaPhysComponent",
@@ -970,6 +974,19 @@
                     }
                 ],
                 "file": "state/player_sta_frm_comp.hpp"
+            },
+            {
+                "name": "PlayerStaGaitComponent",
+                "description": "PlayerStaGaitComponent - where the horizontal speed of a figure stands between its gears",
+                "fields": [
+                    {
+                        "name": "pos",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "Place on the gait scale: PLR_GAIT_POS_STND at rest, _WALK at the walking gear, _RUN at the running gear"
+                    }
+                ],
+                "file": "state/player_sta_gait_comp.hpp"
             },
             {
                 "name": "PlayerStaIdntComponent",

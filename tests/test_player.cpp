@@ -50,6 +50,7 @@
 #include <ase/player/components/state/player_sta_plcm_comp.hpp>
 #include <ase/player/components/buffer/player_buf_walk_comp.hpp>
 #include <ase/player/components/state/player_sta_vel_wish_comp.hpp>
+#include <ase/player/components/state/player_sta_gait_comp.hpp>
 #include <ase/player/components/tag/player_stnd_grnd_tag.hpp>
 #include <ase/player/components/tag/player_walk_rplc_tag.hpp>
 #include <ase/player/systems/anticheat/player_acc_mov_sys.hpp>
@@ -934,6 +935,45 @@ TEST_CASE("the gait follows the horizontal speed: one tag per figure, moved when
     CHECK_FALSE(registry.any_of<PlayerGaitWalkTag, PlayerGaitRunTag>(entity));
 }
 
+TEST_CASE("the place between the gears follows the speed, so the clips of the host follow the engine gears (P0773)") {
+    ase::ecs::Registry registry;
+    auto entity = registry.create();
+    registry.emplace<PlayerStaIdntComponent>(entity);
+    auto& vel = registry.emplace<PlayerStaVelComponent>(entity);
+    PlayerStaGaitSystem gait;
+
+    // RED-WHEN: PlayerStaGaitSystem lays no PlayerStaGaitComponent, or lays the point of the gait tag instead of
+    // the place of the speed - half the walking gear would then show the full walking stride (pos 1, not 0.5).
+    vel.vx = 0.5f * MOVEMENT_DEFAULT_WALK_SPEED;
+    gait.tick(registry, 0.0f);
+    REQUIRE(registry.all_of<PlayerStaGaitComponent>(entity));
+    CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(0.5f * PLR_GAIT_POS_WALK));
+
+    // The walking gear is the walk point, whatever the axis split of the speed.
+    vel.vx = 0.6f * MOVEMENT_DEFAULT_WALK_SPEED;
+    vel.vz = 0.8f * MOVEMENT_DEFAULT_WALK_SPEED;
+    gait.tick(registry, 0.0f);
+    CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(PLR_GAIT_POS_WALK));
+
+    // RED-WHEN: the place jumps with the tag at the walk bound - just below and just above it lie side by side.
+    vel.vx = PLAYER_GAIT_WALK_SPEED_MAX;
+    vel.vz = 0.0f;
+    gait.tick(registry, 0.0f);
+    CHECK(registry.get<PlayerStaGaitComponent>(entity).pos ==
+          doctest::Approx(0.5f * (PLR_GAIT_POS_WALK + PLR_GAIT_POS_RUN)));
+
+    // The running gear is the run point; the vertical speed never counts.
+    vel.vx = MOVEMENT_DEFAULT_RUN_SPEED;
+    vel.vy = -20.0f;
+    gait.tick(registry, 0.0f);
+    CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(PLR_GAIT_POS_RUN));
+
+    // At rest the place is the stand point.
+    vel.vx = 0.0f;
+    gait.tick(registry, 0.0f);
+    CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(PLR_GAIT_POS_STND));
+}
+
 TEST_CASE("the motion row states course, horizontal velocity and exactly one gait mark of a figure") {
     using namespace entt::literals;
     ase::ecs::Registry registry;
@@ -982,6 +1022,11 @@ TEST_CASE("the motion row states course, horizontal velocity and exactly one gai
     registry.emplace<PlayerStaVelWishComponent>(figure).pace = 4.0f;
     motion.tick(registry, 0.0f);
     CHECK(hub::get_f64(registry, owner, "HUB_PLR_MOTN_PACE"_hs, -1.0) == doctest::Approx(4.0));
+
+    // RED-WHEN: the place between the gears stays off the row - the host mixes its clips by the mark alone and
+    // shows the running stride at the run bound, whatever the speed (P0773).
+    CHECK(hub::get_f64(registry, owner, "HUB_PLR_MOTN_GAIT"_hs, -1.0) ==
+          doctest::Approx(static_cast<double>(registry.get<PlayerStaGaitComponent>(figure).pos)));
 
     // RED when: an entity without PlayerSpndTag reaches the star - it is no figure of the roster.
     auto stranger = registry.create();

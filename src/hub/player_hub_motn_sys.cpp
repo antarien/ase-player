@@ -13,8 +13,8 @@
  * @category    hub
  * @schedule    Dynamics
  * @created     2026-11-13
- * @modified    2026-11-17
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-01
+ * @version     00.01.43.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -35,11 +35,12 @@
  *   │    → PlayerSpndTag (the figures)                │
  *   │    → PlayerStaYawComponent, PlayerStaVelComponent│
  *   │    → PlayerGaitStndTag, PlayerGaitWalkTag,      │
- *   │      PlayerGaitRunTag                           │
+ *   │      PlayerGaitRunTag, PlayerStaGaitComponent   │
  *   │                                                 │
  *   │  WRITES:                                        │
  *   │    → hub row kind HUB_PLR_MOTN (adopt), fields  │
  *   │      HUB_PLR_MOTN_YAW, _VEL_X, _VEL_Y, _PACE,   │
+ *   │      _GAIT (place between the gears),           │
  *   │      one mark HUB_PLR_GAIT_STND, _WALK or _RUN  │
  *   └─────────────────────────────────────────────────┘
  *          │
@@ -183,6 +184,7 @@
 #include <ase/player/components/state/player_sta_yaw_comp.hpp>
 #include <ase/player/components/state/player_sta_vel_comp.hpp>
 #include <ase/player/components/state/player_sta_vel_wish_comp.hpp>
+#include <ase/player/components/state/player_sta_gait_comp.hpp>
 // Hub for the row API
 #include <ase/hub/api.hpp>
 // Logging
@@ -235,6 +237,16 @@ void PlayerHubMotnSystem::tick(ecs::Registry& registry, float /*dt*/) {
     for (auto [figure, wish] : registry.view<PlayerSpndTag, PlayerStaVelWishComponent>().each()) {
         hub::row_adopt(registry, figure, "HUB_PLR_MOTN"_hs);
         hub::set_f64(registry, static_cast<uint32_t>(figure), "HUB_PLR_MOTN_PACE"_hs, static_cast<double>(wish.pace));
+    }
+
+    /**
+     * STEP 1c: The place of the speed between the gears, laid by PlayerStaGaitSystem in this frame (P0773). The
+     * host mixes its clips by it; a figure the gait system has not reached yet carries no place, and the field
+     * stays unset rather than claiming rest.
+     */
+    for (auto [figure, gait] : registry.view<PlayerSpndTag, PlayerStaGaitComponent>().each()) {
+        hub::row_adopt(registry, figure, "HUB_PLR_MOTN"_hs);
+        hub::set_f64(registry, static_cast<uint32_t>(figure), "HUB_PLR_MOTN_GAIT"_hs, static_cast<double>(gait.pos));
     }
 
     /**

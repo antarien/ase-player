@@ -18,8 +18,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-13
- * @modified    2026-11-21
- * @version     00.01.46.00096 [feat]
+ * @modified    2026-12-01
+ * @version     00.01.47.00097 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -44,11 +44,14 @@
  *   │    - PlayerGaitStndTag  below stand max     │
  *   │    - PlayerGaitWalkTag  stand to walk max   │
  *   │    - PlayerGaitRunTag   above walk max      │
+ *   │  WRITES (Components):                       │
+ *   │    - PlayerStaGaitComponent (pos)           │
  *   └─────────────────────────────────────────────┘
  *          │
- *          │ exactly one gait tag per figure
+ *          │ exactly one gait tag per figure, and its place between the gears
  *          ▼
- *   PlayerLogObsvSystem (gait counters), the hub sync of ase-pl-avatar (clip mix in the adapter)
+ *   PlayerLogObsvSystem (gait counters), PlayerHubMotnSystem (HUB_PLR_MOTN_GAIT for the clip mix in the
+ *   adapter, P0773: the tag alone played the full walking stride from 0.1 m/s up to the run bound)
  *
  * HUB Pattern (MIG_ASE_HUB_API O(1))
  *
@@ -167,12 +170,15 @@
 #include <ase/player/components/tag/player_gait_stnd_tag.hpp>
 #include <ase/player/components/tag/player_gait_walk_tag.hpp>
 #include <ase/player/components/tag/player_gait_run_tag.hpp>
+#include <ase/player/components/state/player_sta_gait_comp.hpp>
 // types.hpp for constants
 #include <ase/player/types.hpp>
 // Range predicate for the walking band (is_in_rng_f, inclusive)
 #include <ase/types/types.hpp>
 // Logging
 #include <ase/log/log.hpp>
+// Root of the horizontal speed for the place on the gait scale
+#include <ase/math/math.hpp>
 
 namespace ase::player {
 using namespace entt::literals;  // For "_hs hashed strings (Hub)
@@ -187,6 +193,19 @@ namespace {
 /// Squared horizontal speed of a velocity; the bounds are squared at the call, so no root is drawn.
 float speed_xz_sq(float vx, float vz) {
     return vx * vx + vz * vz;
+}
+
+/// Place of a horizontal speed on the gait scale: in proportion from rest to the walking gear, from the walking
+/// to the running gear, and beyond the running gear in proportion to the speed (PlayerStaGaitComponent).
+float gait_pos(float speed) {
+    if (speed <= MOVEMENT_DEFAULT_WALK_SPEED) {
+        return PLR_GAIT_POS_STND + (PLR_GAIT_POS_WALK - PLR_GAIT_POS_STND) * speed / MOVEMENT_DEFAULT_WALK_SPEED;
+    }
+    if (speed <= MOVEMENT_DEFAULT_RUN_SPEED) {
+        return PLR_GAIT_POS_WALK + (PLR_GAIT_POS_RUN - PLR_GAIT_POS_WALK) * (speed - MOVEMENT_DEFAULT_WALK_SPEED) /
+                                       (MOVEMENT_DEFAULT_RUN_SPEED - MOVEMENT_DEFAULT_WALK_SPEED);
+    }
+    return PLR_GAIT_POS_RUN * speed / MOVEMENT_DEFAULT_RUN_SPEED;
 }
 
 }  // anonymous namespace
@@ -245,6 +264,16 @@ void PlayerStaGaitSystem::tick(ecs::Registry& registry, float /*dt*/) {
         }
         registry.remove<PlayerGaitStndTag, PlayerGaitWalkTag>(entity);
         registry.emplace_or_replace<PlayerGaitRunTag>(entity);
+    }
+
+    /**
+     * STEP 4: every figure's place between the gears, from the same horizontal speed the bands read; the host
+     * mixes its clips by this place, so the stride follows the speed instead of jumping with the tag
+     */
+    for (auto [entity, id, vel] : figures.each()) {
+        (void)id;
+        registry.emplace_or_replace<PlayerStaGaitComponent>(
+            entity, PlayerStaGaitComponent{gait_pos(math::sqrt(speed_xz_sq(vel.vx, vel.vz)))});
     }
 }
 

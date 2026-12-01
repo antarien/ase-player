@@ -13,8 +13,8 @@ ASE MODULE BUILD CONFIGURATION
 @usecase     usecase:100051 - resolve module dependencies
 @actor       Build Edge Resolver (BLDEDGE)
 @created     2025-12-15
-@modified    2026-10-21
-@version     00.01.28.00079 [feat]
+@modified    2026-12-01
+@version     00.01.29.00080 [feat]
 
 Copyright (c) Jan Ohlmann. All rights reserved.
 Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -124,6 +124,7 @@ add_library(${PROJECT_NAME} SHARED
     include/ase/player/components/state/player_sta_eco_comp.hpp
     include/ase/player/components/state/player_sta_inv_comp.hpp
     include/ase/player/components/state/player_sta_yaw_comp.hpp
+    include/ase/player/components/state/player_sta_gait_comp.hpp
     include/ase/player/components/state/player_sta_epch_comp.hpp
     include/ase/player/components/state/player_sta_wrld_comp.hpp
     include/ase/player/components/state/player_sta_frm_comp.hpp

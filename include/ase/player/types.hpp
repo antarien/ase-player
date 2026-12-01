@@ -13,8 +13,8 @@
  * @usecase     usecase:101557 - receive a spawn request
  * @actor       Player Presence Steward (PLAYPRESTE)
  * @created     2025-12-01
- * @modified    2026-11-19
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-01
+ * @version     00.01.43.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -228,6 +228,18 @@ constexpr float PLAYER_GAIT_GEAR_MIDPOINT = 0.5f;                               
 constexpr float PLAYER_GAIT_WALK_SPEED_MAX =
     MOVEMENT_DEFAULT_WALK_SPEED +
     PLAYER_GAIT_GEAR_MIDPOINT * (MOVEMENT_DEFAULT_RUN_SPEED - MOVEMENT_DEFAULT_WALK_SPEED);  // Up to: walks (m/s)
+
+/**
+ * GAIT SCALE - PlayerStaGaitSystem → PlayerStaGaitComponent.pos → HUB_PLR_MOTN_GAIT (P0773)
+ * The place of the horizontal speed between the gears: the stand point at rest, the walk point at
+ * MOVEMENT_DEFAULT_WALK_SPEED, the run point at MOVEMENT_DEFAULT_RUN_SPEED, in proportion between
+ * them and beyond the run point in proportion to the speed. A host lays its idle, walk and run
+ * clips on these three points, so the clips follow the gears of the engine, and no reader holds a
+ * walking speed of its own.
+ */
+constexpr float PLR_GAIT_POS_STND = 0.0f;  // Place of a figure at rest
+constexpr float PLR_GAIT_POS_WALK = 1.0f;  // Place of a figure at the walking gear
+constexpr float PLR_GAIT_POS_RUN = 2.0f;   // Place of a figure at the running gear
 
 /**
  * ANTI-CHEAT MOVEMENT AUTHORITY (Phase 13 / Task 13.10)
