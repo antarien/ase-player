@@ -10,8 +10,8 @@ ASE TEST CONFIGURATION
 @usecase     usecase:101557 - receive a spawn request
 @actor       Player Presence Steward (PLAYPRESTE)
 @created     2025-01-30
-@modified    2026-12-01
-@version     00.01.42.00093 [feat]
+@modified    2026-12-02
+@version     00.01.42.00094 [feat]
 
 Copyright (c) Jan Ohlmann. All rights reserved.
 Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -33,6 +33,7 @@ add_executable(${PROJECT_NAME}-test
     Unit and integration test source files.
     ]]
     test_player.cpp
+    test_player_obsv.cpp    # usecase:5130 - play a character: the observation lines once per change (F1522)
 )
 
 target_link_libraries(${PROJECT_NAME}-test

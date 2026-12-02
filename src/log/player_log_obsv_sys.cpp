@@ -11,8 +11,8 @@
  * @category    error/logging/output
  * @schedule    Observation
  * @created     2026-01-22
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-02
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -158,6 +158,9 @@
 #include <ase/player/components/tag/player_gait_walk_tag.hpp>
 #include <ase/player/components/tag/player_gait_run_tag.hpp>
 #include <ase/player/components/tag/player_stnd_watr_tag.hpp>
+#include <ase/player/components/state/player_stat_obsv_acct_comp.hpp>
+#include <ase/player/components/state/player_stat_obsv_gait_comp.hpp>
+#include <ase/player/components/state/player_stat_obsv_medm_comp.hpp>
 // types.hpp for constants
 #include <ase/player/types.hpp>
 // Logging
@@ -197,16 +200,11 @@ void PlayerLogObsvSystem::tick(ecs::Registry& registry, float dt) {
      * Manager-Zeile, nie die Zeile selbst; eine Schleife mit weiteren Sichten in ihrem Rumpf
      * waere strukturell M mal N, und dass M hier eins ist, stuende nirgends im Code.
      */
-    bool mgr_exists = false;
-    for (auto mgr : registry.view<PlayerMgrTag>()) {
-        (void)mgr;
-        mgr_exists = true;
-        break;
-    }
-
-    if (!mgr_exists) {
+    auto managers = registry.view<PlayerMgrTag>();
+    if (managers.begin() == managers.end()) {
         return;
     }
+    const auto mgr = *managers.begin();
 
     /**
      * KEIN TIMER, KEIN AENDERUNGS-TRIGGER, KEIN INTERVALL-WERT: dieses System laeuft in
@@ -289,20 +287,56 @@ void PlayerLogObsvSystem::tick(ecs::Registry& registry, float dt) {
     }
 
     /**
-     * STEP 5: Output debug log - je Thema genau eine Zeile je Herzschlag. Gang und Medium stehen in
-     * der ersten, die Buchfuehrung in der zweiten: log::debug traegt hoechstens neun Werte
-     * (log_fmt9 in ase-log), und die Wasserzaehlung ist der zehnte.
+     * STEP 5: Output debug log - je Thema eine Zeile je WECHSEL, nie je Herzschlag (register F1522,
+     * PLAN_ASE_VIVARIUM_PHASE_13_LOG). Im Fensterlauf 2026-12-02 11:55 schrieben 87 Herzschlaege 174 Zeilen,
+     * und die Zaehlung wechselte einmal (fall 1 → 0); ihr einziger Leser ist diese Zeile. Die zuletzt
+     * gemeldete Zaehlung steht auf dem Manager (PlayerStatObsvGait/Medm/Acct), ein Herzschlag mit derselben
+     * Zaehlung zaehlt nur beats hoch, ein Wechsel nennt die neue Zaehlung ganz und die Herzschlaege, die die
+     * alte hielt. Gang und Medium stehen in der ersten Zeile, die Buchfuehrung in der zweiten: log::debug
+     * traegt hoechstens neun Werte (log_fmt9 in ase-log).
      */
+    auto& gait = registry.get_or_emplace<PlayerStatObsvGaitComponent>(mgr);
+    auto& medm = registry.get_or_emplace<PlayerStatObsvMedmComponent>(mgr);
+    if (medm.beats != 0u && gait.players == player_count && gait.idle == idle_count &&
+        gait.walk == walking_count && gait.run == running_count && gait.jump == jumping_count &&
+        medm.fall == falling_count && medm.water == water_count) {
+        medm.beats += 1u;
+    } else {
+        log::debug("\x1b[38;5;141m[ase-player]\x1b[0m [PlayerLogObsvSystem] "
+                   "players:{} -> idle:{} -> walk:{} -> run:{} -> jump:{} -> fall:{} -> water:{} "
+                   "(the counts before held {} heartbeat(s))",
+                   player_count, idle_count, walking_count, running_count,
+                   jumping_count, falling_count, water_count, medm.beats);
+        gait = PlayerStatObsvGaitComponent{player_count, idle_count, walking_count, running_count, jumping_count};
+        medm = PlayerStatObsvMedmComponent{falling_count, water_count, 1u};
+    }
+
+    auto& acct = registry.get_or_emplace<PlayerStatObsvAcctComponent>(mgr);
+    if (acct.beats != 0u && acct.dirty == dirty_count && acct.spawned == spawned_count &&
+        acct.chunk_changed == chunk_changed_count) {
+        acct.beats += 1u;
+        return;
+    }
     log::debug("\x1b[38;5;141m[ase-player]\x1b[0m [PlayerLogObsvSystem] "
-               "players:{} -> idle:{} -> walk:{} -> run:{} -> jump:{} -> fall:{} -> water:{}",
-               player_count, idle_count, walking_count, running_count,
-               jumping_count, falling_count, water_count);
-    log::debug("\x1b[38;5;141m[ase-player]\x1b[0m [PlayerLogObsvSystem] "
-               "dirty:{} -> spawned:{} -> chk_chg:{}",
-               dirty_count, spawned_count, chunk_changed_count);
+               "dirty:{} -> spawned:{} -> chk_chg:{} (the counts before held {} heartbeat(s))",
+               dirty_count, spawned_count, chunk_changed_count, acct.beats);
+    acct = PlayerStatObsvAcctComponent{dirty_count, spawned_count, chunk_changed_count, 1u};
 }
 
-void PlayerLogObsvSystem::on_stop(ecs::Registry& /*registry*/) {
+void PlayerLogObsvSystem::on_stop(ecs::Registry& registry) {
+    // The counts that stand at the stop, with the heartbeats they held: the last case of each line, whole.
+    for (auto [mgr, gait, medm] :
+         registry.view<PlayerMgrTag, PlayerStatObsvGaitComponent, PlayerStatObsvMedmComponent>().each()) {
+        (void)mgr;
+        log::debug("[PlayerLogObsvSystem] stopped on players:{} -> idle:{} -> walk:{} -> run:{} -> jump:{} -> "
+                   "fall:{} -> water:{}, held {} heartbeat(s)", gait.players, gait.idle, gait.walk, gait.run,
+                   gait.jump, medm.fall, medm.water, medm.beats);
+    }
+    for (auto [mgr, acct] : registry.view<PlayerMgrTag, PlayerStatObsvAcctComponent>().each()) {
+        (void)mgr;
+        log::debug("[PlayerLogObsvSystem] stopped on dirty:{} -> spawned:{} -> chk_chg:{}, held {} heartbeat(s)",
+                   acct.dirty, acct.spawned, acct.chunk_changed, acct.beats);
+    }
     log::debug("[PlayerLogObsvSystem] Stopped");
 }
 

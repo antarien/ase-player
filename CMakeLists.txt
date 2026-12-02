@@ -133,7 +133,7 @@ add_library(${PROJECT_NAME} SHARED
     # register F1522: the observation lines once per change, their counts and heartbeats on the manager
     include/ase/player/components/state/player_stat_obsv_gait_comp.hpp
     include/ase/player/components/state/player_stat_obsv_medm_comp.hpp
-    include/ase/player/components/state/player_stat_obsv_book_comp.hpp
+    include/ase/player/components/state/player_stat_obsv_acct_comp.hpp
 
     #[[
     HEADER FILES - COMPONENTS (input/)

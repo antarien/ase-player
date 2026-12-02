@@ -4,7 +4,7 @@
 # via a '# @toml-load-after: ase-x ase-y' line.
 [module]
 name = "ase-player"
-version = "00.02.15.00115"
+version = "00.02.16.00116"
 type = "module"
 layer = 3
 api_version = 4
