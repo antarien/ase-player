@@ -14,7 +14,7 @@ ASE MODULE BUILD CONFIGURATION
 @actor       Build Edge Resolver (BLDEDGE)
 @created     2025-12-15
 @modified    2026-12-01
-@version     00.01.29.00080 [feat]
+@version     00.01.29.00081 [feat]
 
 Copyright (c) Jan Ohlmann. All rights reserved.
 Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -130,6 +130,10 @@ add_library(${PROJECT_NAME} SHARED
     include/ase/player/components/state/player_sta_frm_comp.hpp
     include/ase/player/components/state/player_sta_plcm_comp.hpp
     include/ase/player/components/state/player_sta_slot_comp.hpp
+    # register F1522: the observation lines once per change, their counts and heartbeats on the manager
+    include/ase/player/components/state/player_stat_obsv_gait_comp.hpp
+    include/ase/player/components/state/player_stat_obsv_medm_comp.hpp
+    include/ase/player/components/state/player_stat_obsv_book_comp.hpp
 
     #[[
     HEADER FILES - COMPONENTS (input/)
