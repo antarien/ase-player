@@ -6,6 +6,7 @@
     "dependencies": [
         "ase-combat",
         "ase-gis",
+        "ase-spatial",
         "ase-terrain",
         "ase-transport"
     ],
@@ -143,6 +144,51 @@
             "hub_category": "metric"
         },
         {
+            "key": "SPT_POS_X",
+            "component": "PlayerInpAreaComponent",
+            "field": "x",
+            "type": "float32",
+            "default": 0.0,
+            "scope": "sim_entity",
+            "source_module": "ase-spatial",
+            "description": "World position X of one entity, metres. HORIZONTAL AXIS, one of two: x and y span the plane, z carries the height (MIG_ASE_HUB.md:1531 names SPT_POS_Z 'World position Z (altitude)'; gis_rstr_enrc_sys.cpp:GisRstrEnrcSystem hands world_to_local exactly the x/y pair). Owner-scoped hub value with owner = the entity. A world metre in the million range loses steps up to 32 m in the f32 slot, so this family states where a thing is for its own module and is NOT the carrier a place travels on to the geoid - that is the geodetic GEO_POS_ family",
+            "hub_category": "metric",
+            "range": {
+                "range_type": "counter",
+                "min": 0.0
+            }
+        },
+        {
+            "key": "SPT_POS_Y",
+            "component": "PlayerInpAreaComponent",
+            "field": "z",
+            "type": "float32",
+            "default": 0.0,
+            "scope": "sim_entity",
+            "source_module": "ase-spatial",
+            "description": "World position Y of one entity, metres. HORIZONTAL AXIS, the second of two - never the height. A height term written onto this axis computes, returns numbers and means nothing, and no test reddens: it is the silent failure this note exists to prevent. Owner-scoped hub value with owner = the entity",
+            "hub_category": "metric",
+            "range": {
+                "range_type": "counter",
+                "min": 0.0
+            }
+        },
+        {
+            "key": "SPT_POS_Z",
+            "component": "PlayerInpAreaComponent",
+            "field": "level",
+            "type": "float32",
+            "default": 0.0,
+            "scope": "sim_entity",
+            "source_module": "ase-spatial",
+            "description": "World position Z of one entity, metres. THE HEIGHT AXIS - this is the altitude, and x/y are the horizontal plane (MIG_ASE_HUB.md:1531 'World position Z (altitude)'). Every band, column and vertical-slice question reads THIS axis. Owner-scoped hub value with owner = the entity. Also read by GisEnrcSynSystem (ase-gis) under the body of a planted patch as the height of its levelled ground, the third coordinate of the place where the soil cell GIS_SOIL_WATER of the patch is written and sampled (D2456)",
+            "hub_category": "metric",
+            "range": {
+                "range_type": "counter",
+                "min": 0.0
+            }
+        },
+        {
             "key": "TER_CONST_CHUNK_SIZE",
             "component": "PlayerInpChnkCnstComponent",
             "field": "chunk_size",
@@ -151,39 +197,6 @@
             "description": "Chunk edge in metres (TER_CONST_CHUNK_SIZE)",
             "source_module": "ase-terrain",
             "hub_category": "constant"
-        },
-        {
-            "key": "TRN_FLAT_HGT",
-            "component": "PlayerInpAreaComponent",
-            "field": "level",
-            "type": "float32",
-            "default": 0.0,
-            "scope": "sim_entity",
-            "source_module": "ase-terrain",
-            "description": "Runtime metric: the world height in metres of the stem foot of a body, the origin of its frame (per body owner: the entity named in the flatten row HUB_TERN_MUT_REQ_BODY; usecase:5939 - adapt area terrain), set by TerrainHubFlatPubSystem once the order is applied. ase-gis does not read it: the levelled cells reach the grid through HUB_TERN_MCRO (CAUSA_ASE_GIS B0542). Readers: PhysicsHubGrndSyncSystem (ase-physics, usecase:100708) takes it as origin_y of PhysicsInpOwnrFrmComponent; RadixHubFrmSyncSystem (ase-radix, usecase:6459) as origin_y of RadixInpFrmComponent on a patch; FloraHubFlatSyncSystem (ase-pl-flora, usecase:100387) as the level of FloraInpFlatComponent on a patch; PlayerAreaSynSystem (ase-player, usecase:101612) reads it on the area plate of a figure (HUB_PLR_AREA_PLATE) into PlayerInpAreaComponent.level; CameraAreaSynSystem (ase-camera, usecase:101612) reads it on the area plate of the followed figure and keeps the player camera above it. NO GROUND: a body stands on the ase-gis elevation cells (the HeightMapShape3D of the Godot client), never on this value. 0.0 is a height, so a reader asks is_measured first. Value 0.0.",
-            "hub_category": "metric"
-        },
-        {
-            "key": "TRN_FLAT_X",
-            "component": "PlayerInpAreaComponent",
-            "field": "x",
-            "type": "float32",
-            "default": 0.0,
-            "scope": "sim_entity",
-            "source_module": "ase-terrain",
-            "description": "Runtime metric: the world place of the stem foot of a body, metres east, the origin of its frame (per body owner, the same owner as TRN_FLAT_HGT; usecase:5939 - adapt area terrain), set by TerrainHubFlatPubSystem together with TRN_FLAT_HGT. Readers: PhysicsHubGrndSyncSystem (ase-physics, usecase:100708, origin_x of PhysicsInpOwnrFrmComponent); RadixHubFrmSyncSystem (ase-radix, usecase:6459, origin_x of RadixInpFrmComponent); PlayerAreaSynSystem (ase-player, usecase:101612, PlayerInpAreaComponent.x on the area plate); PhytomerHubLocSyncSystem (ase-phytomer, usecase:3245, PhytomerInpLocComponent.east of the shoot, read by PhytomerPolnCalcSystem and PhytomerFertCalcSystem for the distance between mother and father). 0.0 is a place, so a reader asks is_measured first. Value 0.0.",
-            "hub_category": "metric"
-        },
-        {
-            "key": "TRN_FLAT_Z",
-            "component": "PlayerInpAreaComponent",
-            "field": "z",
-            "type": "float32",
-            "default": 0.0,
-            "scope": "sim_entity",
-            "source_module": "ase-terrain",
-            "description": "Runtime metric: the world place of the stem foot of a body, metres north, the origin of its frame (per body owner, the same owner as TRN_FLAT_HGT; usecase:5939 - adapt area terrain), set by TerrainHubFlatPubSystem together with TRN_FLAT_HGT. Readers: PhysicsHubGrndSyncSystem (ase-physics, usecase:100708, origin_z of PhysicsInpOwnrFrmComponent); RadixHubFrmSyncSystem (ase-radix, usecase:6459, origin_z of RadixInpFrmComponent); PlayerAreaSynSystem (ase-player, usecase:101612, PlayerInpAreaComponent.z on the area plate); PhytomerHubLocSyncSystem (ase-phytomer, usecase:3245, PhytomerInpLocComponent.north of the shoot, read by PhytomerPolnCalcSystem and PhytomerFertCalcSystem for the distance between mother and father). 0.0 is a place, so a reader asks is_measured first. Value 0.0.",
-            "hub_category": "metric"
         }
     ],
     "hub_reads": [
@@ -323,16 +336,16 @@
             "key": "PLR_INP_STR"
         },
         {
+            "key": "SPT_POS_X"
+        },
+        {
+            "key": "SPT_POS_Y"
+        },
+        {
+            "key": "SPT_POS_Z"
+        },
+        {
             "key": "TER_CONST_CHUNK_SIZE"
-        },
-        {
-            "key": "TRN_FLAT_HGT"
-        },
-        {
-            "key": "TRN_FLAT_X"
-        },
-        {
-            "key": "TRN_FLAT_Z"
         }
     ],
     "hub_outputs": [
@@ -1333,19 +1346,19 @@
                         "name": "level",
                         "type": "float32",
                         "default": "0.0f",
-                        "description": "m - TRN_FLAT_HGT, world height the plate is levelled to"
+                        "description": "m - SPT_POS_Z, world height of the ground at the plate centre"
                     },
                     {
                         "name": "x",
                         "type": "float32",
                         "default": "0.0f",
-                        "description": "m - TRN_FLAT_X, world anchor of the plate along the axis of PLR_POS_X"
+                        "description": "m - SPT_POS_X, world anchor of the plate along the axis of PLR_POS_X"
                     },
                     {
                         "name": "z",
                         "type": "float32",
                         "default": "0.0f",
-                        "description": "m - TRN_FLAT_Z, world anchor of the plate along the axis of PLR_POS_Y"
+                        "description": "m - SPT_POS_Y, world anchor of the plate along the axis of PLR_POS_Y"
                     },
                     {
                         "name": "plate",
