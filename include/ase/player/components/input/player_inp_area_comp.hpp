@@ -7,7 +7,7 @@
  * @brief       PlayerInpAreaComponent - the loaded area a figure walks on
  * @description Bridge component: on a figure bound to an area plate (row HUB_PLR_AREA), the anchor of the
  *              plate the walking frame is laid on (its level and its world place), filled in every Ingestion
- *              pass by PlayerAreaSynSystem from TRN_FLAT_HGT, TRN_FLAT_X and TRN_FLAT_Z on the plate once every
+ *              pass by PlayerAreaSynSystem from SPT_POS_Z, SPT_POS_X and SPT_POS_Y on the plate once every
  *              value is measured, together with the plate they belong to. PlayerSimWalkSystem lays the
  *              walking frame on the plate anchor and level and names the plate as the owner ase-physics walks
  *              the body on. The bound of the walk is not here: the four raster edges stand on
@@ -22,8 +22,8 @@
  * @usecase     usecase:101612 - keep figure in loaded area
  * @actor       Game Areal Plate (AREAL)
  * @created     2026-11-13
- * @modified    2026-11-18
- * @version     00.01.45.00095 [feat]
+ * @modified    2026-12-02
+ * @version     00.01.45.00096 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -39,8 +39,8 @@
  *   - Calc System: PlayerSimBndySystem reads this Component, writes the place and the velocity
  *
  * HUB SOURCE
- *   per plate, written by TerrainHubFlatPubSystem of ase-terrain: TRN_FLAT_HGT → level, TRN_FLAT_X → x,
- *     TRN_FLAT_Z → z
+ *   per plate, written by SpatialIdxRegSystem of ase-spatial: SPT_POS_Z → level, SPT_POS_X → x,
+ *     SPT_POS_Y → z
  *   HUB_PLR_AREA_PLATE of the figure → plate
  *   The edges of the walk are not here: row HUB_GIS_GRND on the figure lands on PlayerInpGrndComponent.
  *
@@ -88,9 +88,9 @@ namespace ase::player {
  * @brief The loaded area a figure walks on
  */
 struct PlayerInpAreaComponent {
-    float level = 0.0f;      // m - TRN_FLAT_HGT, world height the plate is levelled to
-    float x = 0.0f;          // m - TRN_FLAT_X, world anchor of the plate along the axis of PLR_POS_X
-    float z = 0.0f;          // m - TRN_FLAT_Z, world anchor of the plate along the axis of PLR_POS_Y
+    float level = 0.0f;      // m - SPT_POS_Z, world height of the ground at the plate centre
+    float x = 0.0f;          // m - SPT_POS_X, world anchor of the plate along the axis of PLR_POS_X
+    float z = 0.0f;          // m - SPT_POS_Y, world anchor of the plate along the axis of PLR_POS_Y
     uint32_t plate = 0;      // the area plate entity the anchor belongs to (HUB_PLR_AREA_PLATE)
 };
 

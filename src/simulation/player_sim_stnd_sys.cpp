@@ -12,8 +12,8 @@
  * @category    process/simulation
  * @schedule    Dynamics
  * @created     2026-11-14
- * @modified    2026-11-23
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-02
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -54,7 +54,7 @@
  * is swallowed by the float precision of a far place (the cut of S2b 2026-08-11). The height is a world height:
  * the frame origin of ase-physics stands at world height 0 (PhysicsInpWalkFrmComponent) and HUB_PHYS_STAND_Y
  * is written as one (PhysicsHubStndPubSystem); it is taken as it is, never added to the plate level, which
- * lifted a figure on a plate by exactly TRN_FLAT_HGT (PLAN_ASE_VIVARIUM_PHASE_11_TERR P.1).
+ * lifted a figure on a plate by exactly the plate level (PLAN_ASE_VIVARIUM_PHASE_11_TERR P.1).
  *
  * THE GROUND IS STATED, NOT COMPUTED. Every taken answer first clears the ground contact; the second pass sets
  * it again on exactly the figures whose answer carries the mark HUB_PHYS_STAND_GRND, one view per state.

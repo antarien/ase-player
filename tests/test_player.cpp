@@ -589,7 +589,7 @@ TEST_CASE("PlayerSimStndSystem takes the stand answer of ase-physics back, and o
 TEST_CASE("usecase:101588: a figure on a plate stands on the ground, the plate height counts once (P.1)") {
     // PLAN_ASE_VIVARIUM_PHASE_11_TERR P.1, the hover bug: the frame origin of ase-physics stands at world height 0
     // (PhysicsInpWalkFrmComponent) and HUB_PHYS_STAND_Y is a world height (PhysicsHubStndPubSystem). The plate
-    // level 0.31 is the TRN_FLAT_HGT of the run of 2026-11-27 (lvl 0.30966005), rounded.
+    // level 0.31 is the plate height of the run of 2026-11-27 (lvl 0.30966005), rounded.
     ase::ecs::Registry registry;
     auto entity = do_spawn_request(registry, "plate_height_test", 20.0f, 5.0f);
     REQUIRE(entity != ase::ecs::NullEntity);
@@ -1037,8 +1037,8 @@ TEST_CASE("the motion row states course, horizontal velocity and exactly one gai
 }
 
 TEST_CASE("a bound figure reads the anchor on its plate and the raster edges on itself, and no answer is no area") {
-    // usecase:101612 - keep figure in loaded area. The anchor stands on the plate of the binding (TRN_FLAT_HGT,
-    // TRN_FLAT_X, TRN_FLAT_Z of ase-terrain; B0447: several plates in one 32 m chunk never mix), the edges of the
+    // usecase:101612 - keep figure in loaded area. The anchor stands on the plate of the binding (SPT_POS_X,
+    // SPT_POS_Y, SPT_POS_Z of ase-spatial; B0447: several plates in one 32 m chunk never mix), the edges of the
     // walk stand on the figure as the answer ase-gis gives ase-physics (row HUB_GIS_GRND, CAUSA_ASE_GIS B0541).
     using namespace entt::literals;
     ase::ecs::Registry registry;
@@ -1064,13 +1064,13 @@ TEST_CASE("a bound figure reads the anchor on its plate and the raster edges on 
     hub::row_tag(registry, figure, "HUB_PLR_AREA"_hs);
     area_sync.tick(registry, 0.0f);
 
-    // RED when: a plate whose anchor ase-terrain has not filed yet passes as an area.
+    // RED when: a plate whose anchor ase-spatial has not filed yet passes as an area.
     CHECK_FALSE(registry.all_of<PlayerInpAreaComponent>(figure));
 
-    // The anchor as TerrainHubFlatPubSystem files it on the plate itself.
-    hub::set(registry, plate_id, "TRN_FLAT_HGT"_hs, 1.5f);
-    hub::set(registry, plate_id, "TRN_FLAT_X"_hs, -4.0f);
-    hub::set(registry, plate_id, "TRN_FLAT_Z"_hs, 7.0f);
+    // The anchor as SpatialIdxRegSystem files it on the plate itself: z is the height axis, y the north.
+    hub::set(registry, plate_id, "SPT_POS_Z"_hs, 1.5f);
+    hub::set(registry, plate_id, "SPT_POS_X"_hs, -4.0f);
+    hub::set(registry, plate_id, "SPT_POS_Y"_hs, 7.0f);
     area_sync.tick(registry, 0.0f);
     REQUIRE(registry.all_of<PlayerInpAreaComponent>(figure));
     const auto& bound = registry.get<PlayerInpAreaComponent>(figure);

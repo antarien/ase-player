@@ -12,8 +12,8 @@
  * @category    process/simulation
  * @schedule    Dynamics
  * @created     2026-11-14
- * @modified    2026-11-23
- * @version     00.01.48.00098 [feat]
+ * @modified    2026-12-02
+ * @version     00.01.48.00099 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -51,7 +51,7 @@
  * (PhysicsInpWalkFrmComponent), the cells of ase-gis answer world heights, and HUB_PHYS_STAND_Y comes back as a
  * world height (PhysicsHubStndPubSystem). The figure therefore files its height as it is; the plate level only
  * tells PASS B whether the plate moved. Filed above the level, the body was registered one plate height too low
- * and taken back one plate height too high: the figure hovered by exactly TRN_FLAT_HGT (PLAN_ASE_VIVARIUM_PHASE_11_TERR
+ * and taken back one plate height too high: the figure hovered by exactly the plate level (PLAN_ASE_VIVARIUM_PHASE_11_TERR
  * P.1).
  *
  * WHEN THE FRAME IS LAID AGAIN. A figure without a frame, a figure whose plate or plate frame changed, a figure

@@ -12,8 +12,8 @@
  * @usecase     usecase:101612 - keep figure in loaded area
  * @actor       Game Areal Plate (AREAL)
  * @created     2026-11-13
- * @modified    2026-11-24
- * @version     00.01.45.00095 [feat]
+ * @modified    2026-12-02
+ * @version     00.01.45.00096 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -21,9 +21,10 @@
  *
  * CAUSAL CHAIN (PLAN_ASE_VIVARIUM_PHASE_07_FIGURE 07.7: figure and player camera stay in the area)
  *
- *   [ase-terrain levels the ground of the area plate and files its anchor on the plate itself: TRN_FLAT_HGT,
- *    TRN_FLAT_X and TRN_FLAT_Z (TerrainHubFlatPubSystem); the levelled cells reach the ase-gis elevation
- *    raster through HUB_TERN_MCRO]
+ *   [ase-spatial files the place of the area plate in the index, on the plate itself: SPT_POS_X and SPT_POS_Y
+ *    span the plane, SPT_POS_Z is the height (SpatialIdxRegSystem); no disc levels the plate any more
+ *    (PLAN_ASE_VIVARIUM_PHASE_11_TERR T.29 point 2), the cells a stab moved reach the ase-gis elevation raster
+ *    through HUB_TERN_MCRO]
  *   [ase-pl-avatar binds the figure to that plate: row HUB_PLR_AREA, field HUB_PLR_AREA_PLATE]
  *   [ase-physics asks ase-gis for the loaded raster around the walking body, which is the figure
  *    (HUB_GIS_GRND_REQ, PhysicsHubBndyOrdrSystem); ase-gis answers HUB_GIS_GRND on the same entity]
@@ -32,7 +33,7 @@
  *   ┌──────────────────────────────────────────────────────────────────┐
  *   │  THIS SYSTEM: PlayerAreaSynSystem                                │
  *   │  READS:  HUB_PLR_AREA_PLATE, PlayerStaWrldComponent,             │
- *   │          TRN_FLAT_* on the plate, HUB_GIS_GRND on the figure     │
+ *   │          SPT_POS_* on the plate, HUB_GIS_GRND on the figure      │
  *   │  WRITES: PlayerInpAreaComponent, PlayerInpGrndComponent          │
  *   └──────────────────────────────────────────────────────────────────┘
  *          │
@@ -44,7 +45,7 @@
  *
  * READS (from Hub):
  *   row HUB_PLR_AREA, field HUB_PLR_AREA_PLATE                     (per figure)
- *   TRN_FLAT_HGT, TRN_FLAT_X, TRN_FLAT_Z                           (per plate, only once measured)
+ *   SPT_POS_X → x (east), SPT_POS_Y → z (north), SPT_POS_Z → level (per plate, only once measured)
  *   row HUB_GIS_GRND, fields HUB_GIS_GRND_WEST, _EAST, _SOUTH, _NORTH (adopted on the figure by ase-gis, the
  *     answer to the HUB_GIS_GRND_REQ ase-physics files on the walking body, which is the figure)
  *   row HUB_AVTR_RIG, field HUB_AVTR_RIG_RADIUS_M                  (per figure, laid by ase-pl-avatar)
@@ -69,7 +70,7 @@
  * with hub::is_measured first. How far the ground is levelled is no number of the plate: the levelled cells
  * stand as metres in the ase-gis layer GIS_CAT_LITHO_TRN, and every body asks the cell under it (HUB_GIS_ELEV).
  *
- * NO ANSWER IS NO AREA. Until ase-terrain has filed the anchor, and until ase-gis has answered the raster, the
+ * NO ANSWER IS NO AREA. Until ase-spatial has filed the anchor, and until ase-gis has answered the raster, the
  * figure walks unbounded. A lost area is reported once, with the plate, when the component goes; afterwards the
  * pass is quiet until the area returns.
  *
@@ -236,15 +237,15 @@ void PlayerAreaSynSystem::tick(ecs::Registry& registry, float /*dt*/) {
         }
 
         /**
-         * STEP 3: The anchor of the bound plate, read on the plate itself where ase-terrain files it
-         * (TerrainHubFlatPubSystem), the same read PhysicsHubGrndSyncSystem makes for the frame of a body. The
+         * STEP 3: The anchor of the bound plate, read on the plate itself where ase-spatial files it
+         * (SpatialIdxRegSystem), the same read PhysicsHubGrndSyncSystem makes for the frame of a body. The
          * declared 0.0 of an unmeasured value is no height and no place: until all three are measured the figure
          * carries no anchor, and the loss is named once.
          */
-        if (!hub::is_measured(registry, plate, "TRN_FLAT_HGT"_hs) || !hub::is_measured(registry, plate, "TRN_FLAT_X"_hs) ||
-            !hub::is_measured(registry, plate, "TRN_FLAT_Z"_hs)) {
+        if (!hub::is_measured(registry, plate, "SPT_POS_Z"_hs) || !hub::is_measured(registry, plate, "SPT_POS_X"_hs) ||
+            !hub::is_measured(registry, plate, "SPT_POS_Y"_hs)) {
             if (registry.all_of<PlayerInpAreaComponent>(figure)) {
-                log::warn(log::WRN::CAT::HUB_NOT_FOUND, "PlayerAreaSynSystem", plate, "TRN_FLAT_HGT");
+                log::warn(log::WRN::CAT::HUB_NOT_FOUND, "PlayerAreaSynSystem", plate, "SPT_POS_Z");
                 registry.remove<PlayerInpAreaComponent, PlayerInpGrndComponent, PlayerAreaBndyTag>(figure);
             }
             continue;
@@ -254,21 +255,21 @@ void PlayerAreaSynSystem::tick(ecs::Registry& registry, float /*dt*/) {
          * STEP 4: Read and validate each value as it is read. A value that is no number is a defect of the writer;
          * the figure walks unbounded with it.
          */
-        const float level = hub::get(registry, plate, "TRN_FLAT_HGT"_hs);
+        const float level = hub::get(registry, plate, "SPT_POS_Z"_hs);
         if (!types::is_val_float(level)) {
-            log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", plate, "TRN_FLAT_HGT", level);
+            log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", plate, "SPT_POS_Z", level);
             registry.remove<PlayerInpAreaComponent, PlayerInpGrndComponent, PlayerAreaBndyTag>(figure);
             continue;
         }
-        const float x = hub::get(registry, plate, "TRN_FLAT_X"_hs);
+        const float x = hub::get(registry, plate, "SPT_POS_X"_hs);
         if (!types::is_val_float(x)) {
-            log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", plate, "TRN_FLAT_X", x);
+            log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", plate, "SPT_POS_X", x);
             registry.remove<PlayerInpAreaComponent, PlayerInpGrndComponent, PlayerAreaBndyTag>(figure);
             continue;
         }
-        const float z = hub::get(registry, plate, "TRN_FLAT_Z"_hs);
+        const float z = hub::get(registry, plate, "SPT_POS_Y"_hs);
         if (!types::is_val_float(z)) {
-            log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", plate, "TRN_FLAT_Z", z);
+            log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", plate, "SPT_POS_Y", z);
             registry.remove<PlayerInpAreaComponent, PlayerInpGrndComponent, PlayerAreaBndyTag>(figure);
             continue;
         }

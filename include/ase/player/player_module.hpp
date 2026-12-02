@@ -13,8 +13,8 @@
  * @design      DSGN_030
  * @usecase     usecase:5130 - play a character
  * @created     2025-12-01
- * @modified    2026-11-06
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-02
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -146,7 +146,7 @@ struct PlayerModule {
         app.add_system<PlayerCmbSynSystem>(ecs::Schedule::Ingestion);
 
         /**
-         * The anchor of its plate (row HUB_PLR_AREA, TRN_FLAT_HGT/_X/_Z of ase-terrain) and the edges of its loaded
+         * The anchor of its plate (row HUB_PLR_AREA, SPT_POS_X/_Y/_Z of ase-spatial) and the edges of its loaded
          * raster (HUB_GIS_GRND of ase-gis) onto every bound figure; PlayerSimBndySystem reads the edges in Dynamics
          * without touching the Hub (07.7).
          */
