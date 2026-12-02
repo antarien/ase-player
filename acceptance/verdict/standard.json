@@ -13,6 +13,7 @@
       "nominal_passed": true,
       "property_held": true,
       "red": false,
+      "source": "",
       "state": "active",
       "statement": "PlayerLifeSpwnSystem lays exactly one manager entity at start, a second start finds the first by view<PlayerMgrTag>"
     },
@@ -28,6 +29,7 @@
       "nominal_passed": true,
       "property_held": true,
       "red": false,
+      "source": "",
       "state": "active",
       "statement": "a figure stands, walks or runs, never two at once (PlayerStaGaitSystem removes the other two tags when it lays one)"
     },
@@ -43,11 +45,12 @@
       "nominal_passed": true,
       "property_held": true,
       "red": false,
+      "source": "",
       "state": "active",
       "statement": "the terrain chunk edge is a positive protocol constant; PlayerChnkCnstSynSystem lays it on the manager row and PlayerSimWrldSystem converts no world position without it"
     }
   ],
   "module": "ase-player",
   "red": [],
-  "written_unix": 1796213070
+  "written_unix": 1796228689
 }
