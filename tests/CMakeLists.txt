@@ -11,7 +11,7 @@ ASE TEST CONFIGURATION
 @actor       Player Presence Steward (PLAYPRESTE)
 @created     2025-01-30
 @modified    2026-12-02
-@version     00.01.42.00094 [feat]
+@version     00.01.42.00095 [feat]
 
 Copyright (c) Jan Ohlmann. All rights reserved.
 Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -44,15 +44,15 @@ target_link_libraries(${PROJECT_NAME}-test
         doctest::doctest
 )
 
-#[[ DER doctest-EINSTIEGSPUNKT STEHT HIER, NICHT IN DER QUELLE.
-    Bis heute stand `#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN` in test_player.cpp:1 — eine
-    Makrodefinition in einer C++-Quelle, und die ist baumweit verboten. Als Uebersetzungs-
-    definition des ZIELS wirkt dasselbe Makro auf der Kommandozeile und damit VOR jedem
-    `#include`; doctest erzeugt weiterhin genau ein `main()` fuer genau dieses Ziel. PRIVATE,
-    damit das zweite Ziel dieser Datei (-mig-test) seinen eigenen Einstiegspunkt behaelt und
-    keins der beiden einen zweiten bekommt. Gleiche Form wie core/ase-neo4j/tests/. ]]
-target_compile_definitions(${PROJECT_NAME}-test PRIVATE
-    DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#[[ DER doctest-EINSTIEGSPUNKT STEHT HIER, NICHT IN DER QUELLE, UND NUR AN EINER QUELLE.
+    `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN` ist als Makrodefinition in einer C++-Quelle baumweit
+    verboten; als Uebersetzungsdefinition wirkt es auf der Kommandozeile und damit VOR jedem
+    `#include`. Dieses Ziel uebersetzt zwei Quellen, und jede, die das Makro sieht, erzeugt ein
+    eigenes `main()`: am ganzen Ziel gesetzt stuenden zwei, und ld bricht ab. Darum traegt es
+    allein test_player.cpp (synt_cmake_head_template: eine Quelle am Ziel, mehrere an der einen
+    Quelle); test_player_obsv.cpp und jede weitere Quelle liefern nur Faelle. ]]
+set_source_files_properties(test_player.cpp PROPERTIES
+    COMPILE_DEFINITIONS DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 )
 
 set_target_properties(${PROJECT_NAME}-test PROPERTIES
