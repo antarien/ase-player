@@ -968,8 +968,8 @@ TEST_CASE("the place between the gears follows the speed, so the clips of the ho
     gait.tick(registry, 0.0f);
     CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(PLR_GAIT_POS_RUN));
 
-    // At rest the place is the stand point.
-    vel.vx = 0.0f;
+    // RED-WHEN: a rest of speed below the standing band, the speed a braked body keeps, places it off the stand point.
+    vel.vx = 0.5f * PLAYER_GAIT_STND_SPEED_MAX;
     gait.tick(registry, 0.0f);
     CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(PLR_GAIT_POS_STND));
 }

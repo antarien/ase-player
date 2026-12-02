@@ -18,8 +18,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-13
- * @modified    2026-12-01
- * @version     00.01.47.00097 [feat]
+ * @modified    2026-12-02
+ * @version     00.01.47.00098 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -195,9 +195,14 @@ float speed_xz_sq(float vx, float vz) {
     return vx * vx + vz * vz;
 }
 
-/// Place of a horizontal speed on the gait scale: in proportion from rest to the walking gear, from the walking
-/// to the running gear, and beyond the running gear in proportion to the speed (PlayerStaGaitComponent).
+/// Place of a horizontal speed on the gait scale: the rest point below the standing band, the band STEP 1 lays the
+/// stand mark by (a braked body keeps a rest of speed that never reaches 0 and would otherwise never stand), in
+/// proportion from rest to the walking gear, from the walking to the running gear, and beyond the running gear in
+/// proportion to the speed (PlayerStaGaitComponent).
 float gait_pos(float speed) {
+    if (speed < PLAYER_GAIT_STND_SPEED_MAX) {
+        return PLR_GAIT_POS_STND;
+    }
     if (speed <= MOVEMENT_DEFAULT_WALK_SPEED) {
         return PLR_GAIT_POS_STND + (PLR_GAIT_POS_WALK - PLR_GAIT_POS_STND) * speed / MOVEMENT_DEFAULT_WALK_SPEED;
     }
