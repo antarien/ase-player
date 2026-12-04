@@ -4,13 +4,13 @@
 # via a '# @toml-load-after: ase-x ase-y' line.
 [module]
 name = "ase-player"
-version = "00.02.32.00132"
+version = "00.02.33.00133"
 type = "module"
 layer = 3
 api_version = 4
 
 [dependencies]
-ase-hub = "^00.07"
+ase-hub = "^00.08"
 
 [dependencies.optional]
 
