@@ -43,7 +43,7 @@
 #   stable = Production ready (set manually)
 #
 # ==============================================================================
-ASE_PLAYER=00.02.44.00144
+ASE_PLAYER=00.02.46.00146
 ASE_PLAYER_NAME=Player System
 ASE_PLAYER_DESC=Player entity, spawn, respawn
 ASE_PLAYER_LAYER=3
