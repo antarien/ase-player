@@ -23,8 +23,8 @@
  * @parity      shared
  * @usecase     usecase:101554 - receive player input
  * @created     2026-01-22
- * @modified    2026-11-25
- * @version     00.01.43.00093 [refine]
+ * @modified    2026-12-09
+ * @version     00.01.43.00094 [refine]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -40,6 +40,7 @@
  *   PLR_INP_FWD    → inp_fwd    (Forward input -1 to 1)
  *   PLR_INP_STR    → inp_str    (Strafe input -1 to 1)
  *   PLR_INP_SPRINT → inp_sprint (Sprint level 0 to 1, the share of the way from walk to run)
+ *   PLR_INP_RUSH   → inp_rush   (Rush level 0 to 1, the share of the way from run to rush)
  *   PLR_INP_JUMP   → inp_jump   (Jump flag 0 or 1)
  *
  * ECS COMPONENT COMPLIANCE
@@ -79,15 +80,17 @@ namespace ase::player {
  * @brief Movement input axes of this player entity, the input filled from the Hub every tick.
  *
  * Filled in every tick by PlayerSyncInpSystem (Integration) from the owner-keyed
- * hub values PLR_INP_FWD/STR/SPRINT/JUMP; read by PlayerCtrlMovSystem,
+ * hub values PLR_INP_FWD/STR/SPRINT/RUSH/JUMP; read by PlayerCtrlMovSystem,
  * PlayerCtrlInpSystem and PlayerStaStsSystem. The jump flag rides as 0.0f/1.0f
  * because the hub value space is float32 - its readers threshold it at 0.5f. The sprint
- * is a level (B0943): PlayerCtrlMovSystem lays the pace along it without a step.
+ * is a level (B0943): PlayerCtrlMovSystem lays the pace along it without a step; the
+ * rush is a level of its own above it, the way from the run to the rush gear.
  */
 struct PlayerInpExtComponent {
     float inp_fwd = 0.0f;     // Forward input (-1 to 1) from PLR_INP_FWD
     float inp_str = 0.0f;     // Strafe input (-1 to 1) from PLR_INP_STR
     float inp_sprint = 0.0f;  // Sprint level (0 to 1, share of the way from walk to run) from PLR_INP_SPRINT
+    float inp_rush = 0.0f;    // Rush level (0 to 1, share of the way from run to rush) from PLR_INP_RUSH
     float inp_jump = 0.0f;    // Jump input (0 or 1) from PLR_INP_JUMP
 };
 

@@ -11,7 +11,7 @@
  *              teleport chain on the real player entity, never a fabricated topic inject. No Hub
  *              access here. The velocity is not touched, so the speed authority of
  *              PlayerAccMovSystem stays quiet and its TELEPORT authority (per-tick delta above
- *              PLR_AC_TELEPORT_STEP) is what fires.
+ *              the catalog bound rush_mps * speed_margin) is what fires.
  *
  *              A jumped figure is marked PlayerWalkRplcTag: ase-physics takes the place of the
  *              HUB_PHYS_WALK row only when the placement count moves, so PlayerSimWalkSystem, ordered
@@ -25,8 +25,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-10-03
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-13
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.

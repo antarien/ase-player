@@ -5,9 +5,9 @@
  *
  * @file        player_sta_gait_comp.hpp
  * @brief       PlayerStaGaitComponent - where the horizontal speed of a figure stands between its gears
- * @description The place of the granted horizontal speed on the gait scale of ase-player: PLR_GAIT_POS_STND
- *              at rest, PLR_GAIT_POS_WALK at the walking gear MOVEMENT_DEFAULT_WALK_SPEED,
- *              PLR_GAIT_POS_RUN at the running gear MOVEMENT_DEFAULT_RUN_SPEED, in proportion between them,
+ * @description The place of the granted horizontal speed on the gait scale of ase-player: the catalog row
+ *              gait_scale.stand at rest, gait_scale.walk at the walking gear movement_gears.walk_mps,
+ *              gait_scale.run at the running gear movement_gears.run_mps, in proportion between them,
  *              and beyond the running gear in proportion to the speed. PlayerStaGaitSystem writes it in the
  *              same pass as the gait tag, PlayerHubMotnSystem files it as HUB_PLR_MOTN_GAIT.
  *
@@ -19,15 +19,15 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-12-01
- * @modified    2026-12-01
- * @version     00.00.02.00002 [feat]
+ * @modified    2026-12-12
+ * @version     00.00.02.00003 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
  * SPDX-License-Identifier: LicenseRef-ASE-LIC
  *
  * THE TAG SAYS WHICH GAIT, THE PLACE SAYS HOW FAR (P0773). The gait tags jump: stand to walk at
- * PLAYER_GAIT_STND_SPEED_MAX, walk to run halfway between the gears. A host that mixed its clips by the tag
+ * the catalog row movement_gears.min_speed, walk to run halfway between the gears. A host that mixed its clips by the tag
  * alone played the full walking stride at 0.1 m/s and at 5.9 m/s, and changed to the running stride in one
  * frame. The speeds of the gears belong to the engine; the place on this scale carries them to every reader
  * without a reader keeping a walking speed of its own: a host lays its idle, walk and run clips on the three
@@ -76,7 +76,7 @@ namespace ase::player {
  * one: PlayerStaGaitSystem, which decides the gait from that speed.
  */
 struct PlayerStaGaitComponent {
-    float pos = 0.0f;  // Place on the gait scale: PLR_GAIT_POS_STND at rest, _WALK at the walking gear, _RUN at the running gear
+    float pos = 0.0f;  // Place on the gait scale: row gait_scale.stand at rest, .walk at the walking gear, .run at the running gear
 };
 
 }  // namespace ase::player

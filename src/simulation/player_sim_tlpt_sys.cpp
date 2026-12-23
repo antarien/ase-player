@@ -11,8 +11,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-10-03
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-13
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -39,7 +39,7 @@
  *          │ PlayerSimWalkSystem lays the body at the jumped place with a new placement count;
  *          │ ase-physics stands it there and PlayerSimStndSystem carries the cell edge from its answer
  *          ▼
- *   PlayerAccMovSystem: per-tick delta above PLR_AC_TELEPORT_STEP → PLAYER_MOVEMENT_SUSPICIOUS
+ *   PlayerAccMovSystem: per-tick delta above the catalog bound rush_mps * speed_margin → PLAYER_MOVEMENT_SUSPICIOUS
  *
  * WHY THE POSITION AND NOT THE VELOCITY
  *

@@ -3,9 +3,10 @@
  *
  * @file        player_cmb_syn_sys.cpp
  * @brief       PlayerCmbSynSystem - lays the movement restriction of the combat star on each player figure
- * @description SYN PATTERN: reads slow, frost, landing stun, blunder stun and knockback of every player
- *              figure from the combat star into PlayerInpCmbComponent and PlayerInpCmbKnbkComponent; the
- *              mover PlayerCtrlMovSystem and the knockback step PlayerSimKnbkSystem read only those rows.
+ * @description SYN PATTERN, sync half: reads slow, frost, landing stun, blunder stun and knockback of every
+ *              player figure from the combat star into PlayerInpCmbRawComponent and
+ *              PlayerInpCmbKnbkRawComponent, each value range tested, and the star's share range onto the
+ *              manager row (PlayerInpCmbShrComponent). PlayerCtrlCmbSystem weighs them in Dynamics.
  *
  * @module      ase-player
  * @layer       3 (Modules)
@@ -15,8 +16,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-06
- * @modified    2026-11-19
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -34,33 +35,35 @@
  *   │  READS:                                                  │
  *   │    → PlayerStaPosComponent, PlayerStaYawComponent (sel.) │
  *   │    → Hub slow, frost, two stuns, knockback (per figure)  │
+ *   │    → Hub share range (GLOBAL)                            │
  *   │                                                          │
  *   │  WRITES:                                                 │
- *   │    → PlayerInpCmbComponent (every figure, every pass)    │
- *   │    → PlayerInpCmbKnbkComponent (only while knocked back) │
+ *   │    → PlayerInpCmbRawComponent (every figure, every pass) │
+ *   │    → PlayerInpCmbKnbkRawComponent (every figure)         │
+ *   │    → PlayerInpCmbShrComponent (manager row)              │
  *   └──────────────────────────────────────────────────────────┘
  *          │
  *          ▼
- *   PlayerCtrlMovSystem scales the target speed; PlayerSimKnbkSystem moves the position
+ *   PlayerCtrlCmbSystem weighs them against the catalog rows of combat_restriction
  *
- * NOT AFFLICTED IS THE NORMAL STATE. A key the star does not carry for the figure writes 0 without
- * a log line, so a figure outside combat moves at full speed. A slow, frost or flag value outside
- * the star's share range [HUB_CONST_SHARE_MIN, HUB_CONST_SHARE_MAX] writes the lower share bound, a
- * negative stun writes PLR_CMB_STUN_NONE, and both are reported. The knockback row stands only while
- * CMB_KBK_ACTIVE is set and all three displacements are found; otherwise it is removed.
+ * NOT AFFLICTED IS THE NORMAL STATE. A key the star does not carry for the figure writes FloatNotFound
+ * without a log line. A slow, frost or flag value outside the star's share range
+ * [HUB_CONST_SHARE_MIN, HUB_CONST_SHARE_MAX] and a negative stun are reported and write FloatNotFound.
+ * A knockback displacement the star does not carry yet writes FloatNotFound: the star sets the flag
+ * before the displacement of this frame.
  *
  * AXES OF THE KNOCKBACK: CmbStatKbkDispComponent keeps X and Y on the ground and Z as the height.
- * The row carries them unchanged; PlayerSimKnbkSystem maps them onto the player axes.
+ * The rows carry them unchanged; PlayerSimKnbkSystem maps them onto the player axes.
  *
  * HUB Pattern (MIG_ASE_HUB_API O(1)):
  *
  * READS (from Hub, owner = player figure entity):
- *   "CMB_SLW_ACTIVE"_hs           → slow flag, 0 to 1
- *   "CMB_SLW_INTENSITY"_hs        → slow fraction of the target speed, 0 to 1
- *   "CMB_FRZ_STA_SLOW_FACTOR"_hs  → frost fraction of the target speed, 0 to 1
+ *   "CMB_SLW_ACTIVE"_hs           → slow flag, a share
+ *   "CMB_SLW_INTENSITY"_hs        → slow fraction of the target speed, a share
+ *   "CMB_FRZ_STA_SLOW_FACTOR"_hs  → frost fraction of the target speed, a share
  *   "CMB_LANDING_STUN"_hs         → seconds of landing stun remaining
  *   "CMB_PATZER_STUN"_hs          → seconds of blunder recovery remaining
- *   "CMB_KBK_ACTIVE"_hs           → knockback flag, 0 to 1
+ *   "CMB_KBK_ACTIVE"_hs           → knockback flag, a share
  *   "CMB_KBK_DISP_X/Y/Z"_hs       → knockback displacement in this frame, metres of either sign
  * READS (from Hub, owner = GLOBAL):
  *   "HUB_CONST_SHARE_MIN"_hs      → lower bound of every share above, read every pass
@@ -161,8 +164,10 @@
 // Own header FIRST
 #include <ase/player/systems/sync/player_cmb_syn_sys.hpp>
 // Components from same module ONLY
-#include <ase/player/components/input/player_inp_cmb_comp.hpp>
-#include <ase/player/components/input/player_inp_cmb_knbk_comp.hpp>
+#include <ase/player/components/input/player_inp_cmb_knbk_raw_comp.hpp>
+#include <ase/player/components/input/player_inp_cmb_raw_comp.hpp>
+#include <ase/player/components/input/player_inp_cmb_shr_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 #include <ase/player/components/state/player_sta_pos_comp.hpp>
 #include <ase/player/components/state/player_sta_yaw_comp.hpp>
 // types.hpp for constants
@@ -209,88 +214,87 @@ void PlayerCmbSynSystem::tick(ecs::Registry& registry, float /*dt*/) {
         log::error(log::ERR::CAT::HUB_GLOBAL_MISSING, "PlayerCmbSynSystem", "HUB_CONST_SHARE_MAX");
         return;
     }
+    // The share range onto the manager row; PlayerCtrlCmbSystem reads it in Dynamics. Without the manager
+    // row the module has not started, and no figure is judged.
+    auto managers = registry.view<PlayerMgrTag>();
+    if (managers.begin() == managers.end()) {
+        return;
+    }
+    auto& shr = registry.get_or_emplace<PlayerInpCmbShrComponent>(*managers.begin());
+    shr.share_min = share_min;
+    shr.share_max = share_max;
+
     // The figures PlayerSyncInpSystem gives a movement input; spawned and migrated figures alike.
     for (auto [entity, pos, yaw] : registry.view<PlayerStaPosComponent, PlayerStaYawComponent>().each()) {
         (void)pos;
         (void)yaw;
         const uint32_t owner = static_cast<uint32_t>(entity);
-        auto& cmb = registry.get_or_emplace<PlayerInpCmbComponent>(entity);
+        auto& raw = registry.get_or_emplace<PlayerInpCmbRawComponent>(entity);
+        auto& knbk_raw = registry.get_or_emplace<PlayerInpCmbKnbkRawComponent>(entity);
 
-        // Slow: the intensity counts only while the slow flag is set.
+        // Slow flag and intensity: shares of the star.
         const float slow_active = hub::get(registry, owner, "CMB_SLW_ACTIVE"_hs);
         if (!ase::types::is_not_found(slow_active) &&
             !ase::types::is_in_rng_f(slow_active, share_min, share_max)) {
             log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerCmbSynSystem", owner, "CMB_SLW_ACTIVE",
                       slow_active, share_min, share_max);
         }
+        raw.slow_active = ase::types::is_in_rng_f(slow_active, share_min, share_max)
+                              ? slow_active
+                              : ase::types::FloatNotFound;
         const float slow_intensity = hub::get(registry, owner, "CMB_SLW_INTENSITY"_hs);
         if (!ase::types::is_not_found(slow_intensity) &&
             !ase::types::is_in_rng_f(slow_intensity, share_min, share_max)) {
             log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerCmbSynSystem", owner, "CMB_SLW_INTENSITY",
                       slow_intensity, share_min, share_max);
         }
-        const bool slow_set = ase::types::is_in_rng_f(slow_active, PLR_CMB_FLAG_SET_MIN, share_max);
-        cmb.slow_intensity =
-            (slow_set && ase::types::is_in_rng_f(slow_intensity, share_min, share_max))
-                ? slow_intensity
-                : share_min;
+        raw.slow_intensity = ase::types::is_in_rng_f(slow_intensity, share_min, share_max)
+                                 ? slow_intensity
+                                 : ase::types::FloatNotFound;
 
-        // Frost: a movement reduction of its own, multiplied with the slow by the mover.
+        // Frost: a share of the star.
         const float freeze_slow = hub::get(registry, owner, "CMB_FRZ_STA_SLOW_FACTOR"_hs);
         if (!ase::types::is_not_found(freeze_slow) &&
             !ase::types::is_in_rng_f(freeze_slow, share_min, share_max)) {
             log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerCmbSynSystem", owner, "CMB_FRZ_STA_SLOW_FACTOR",
                       freeze_slow, share_min, share_max);
         }
-        cmb.freeze_slow = ase::types::is_in_rng_f(freeze_slow, share_min, share_max)
+        raw.freeze_slow = ase::types::is_in_rng_f(freeze_slow, share_min, share_max)
                               ? freeze_slow
-                              : share_min;
+                              : ase::types::FloatNotFound;
 
-        // Stuns: seconds remaining; a positive value holds the figure in place.
+        // Stuns: seconds remaining, never negative.
         const float landing_stun = hub::get(registry, owner, "CMB_LANDING_STUN"_hs);
         if (!ase::types::is_not_found(landing_stun) && ase::types::is_neg_float(landing_stun)) {
             log::warn(log::WRN::CAT::VALUE_NEGATIVE, "PlayerCmbSynSystem", owner, "CMB_LANDING_STUN",
                       landing_stun);
         }
-        cmb.landing_stun = ase::types::is_pos_float(landing_stun) ? landing_stun : PLR_CMB_STUN_NONE;
+        raw.landing_stun = ase::types::is_neg_float(landing_stun) ? ase::types::FloatNotFound : landing_stun;
 
         const float patzer_stun = hub::get(registry, owner, "CMB_PATZER_STUN"_hs);
         if (!ase::types::is_not_found(patzer_stun) && ase::types::is_neg_float(patzer_stun)) {
             log::warn(log::WRN::CAT::VALUE_NEGATIVE, "PlayerCmbSynSystem", owner, "CMB_PATZER_STUN",
                       patzer_stun);
         }
-        cmb.patzer_stun = ase::types::is_pos_float(patzer_stun) ? patzer_stun : PLR_CMB_STUN_NONE;
+        raw.patzer_stun = ase::types::is_neg_float(patzer_stun) ? ase::types::FloatNotFound : patzer_stun;
 
-        // Knockback: the row stands only while the flag is set and all three displacements are found.
+        // Knockback flag: a share of the star; the displacements are metres of either sign.
         const float knbk_active = hub::get(registry, owner, "CMB_KBK_ACTIVE"_hs);
         if (!ase::types::is_not_found(knbk_active) &&
             !ase::types::is_in_rng_f(knbk_active, share_min, share_max)) {
             log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerCmbSynSystem", owner, "CMB_KBK_ACTIVE",
                       knbk_active, share_min, share_max);
         }
-        if (!ase::types::is_in_rng_f(knbk_active, PLR_CMB_FLAG_SET_MIN, share_max)) {
-            registry.remove<PlayerInpCmbKnbkComponent>(entity);
-            continue;  // no knockback runs on this figure
-        }
+        knbk_raw.active = ase::types::is_in_rng_f(knbk_active, share_min, share_max)
+                              ? knbk_active
+                              : ase::types::FloatNotFound;
+        // The star sets the flag before the displacement of this frame: a missing one stays FloatNotFound.
         const float disp_x = hub::get(registry, owner, "CMB_KBK_DISP_X"_hs);
-        if (ase::types::is_not_found(disp_x)) {
-            registry.remove<PlayerInpCmbKnbkComponent>(entity);
-            continue;  // the star sets the flag before the displacement of this frame
-        }
+        knbk_raw.disp_x = ase::types::is_not_found(disp_x) ? ase::types::FloatNotFound : disp_x;
         const float disp_y = hub::get(registry, owner, "CMB_KBK_DISP_Y"_hs);
-        if (ase::types::is_not_found(disp_y)) {
-            registry.remove<PlayerInpCmbKnbkComponent>(entity);
-            continue;  // the star sets the flag before the displacement of this frame
-        }
+        knbk_raw.disp_y = ase::types::is_not_found(disp_y) ? ase::types::FloatNotFound : disp_y;
         const float disp_z = hub::get(registry, owner, "CMB_KBK_DISP_Z"_hs);
-        if (ase::types::is_not_found(disp_z)) {
-            registry.remove<PlayerInpCmbKnbkComponent>(entity);
-            continue;  // the star sets the flag before the displacement of this frame
-        }
-        auto& knbk = registry.emplace_or_replace<PlayerInpCmbKnbkComponent>(entity);
-        knbk.disp_x = disp_x;
-        knbk.disp_y = disp_y;
-        knbk.disp_z = disp_z;
+        knbk_raw.disp_z = ase::types::is_not_found(disp_z) ? ase::types::FloatNotFound : disp_z;
     }
 }
 

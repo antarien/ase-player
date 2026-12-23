@@ -7,10 +7,11 @@
  * @brief       Anti-cheat previous-position state — last observed player position for teleport detection
  * @description SERVER-ONLY: the previous horizontal position PlayerAccMovSystem observed for this player
  *              (Phase 13 / Task 13.10). The detector compares the per-tick position delta against the engine
- *              teleport authority (PLR_AC_TELEPORT_STEP); a jump larger than any legitimate single-tick move
- *              is a teleport-hack and flags the contract trigger PLAYER_MOVEMENT_SUSPICIOUS. The baseline
- *              validity is carried by the PlayerAcmpRdyTag (a Tag, not a boolean field), so the very first
- *              observed tick records the baseline without false-positiving.
+ *              teleport authority, the rush gear movement_gears.rush_mps times anticheat.speed_margin of the
+ *              player catalog taken over one second; a jump larger than any legitimate single-tick move is a
+ *              teleport-hack and flags the contract trigger PLAYER_MOVEMENT_SUSPICIOUS. The baseline validity is
+ *              carried by the presence of this component (no boolean field), so the very first observed tick
+ *              records the baseline without false-positiving.
  *
  * META
  *
@@ -18,9 +19,10 @@
  * @layer       3 (Module)
  * @category    state
  * @parity      shared
+ * @usecase     usecase:100206 - flag impossible motion
  * @created     2026-06-30
- * @modified    2026-10-07
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-13
+ * @version     00.01.42.00093 [feat]
  * @author      Jan Ohlmann (ADG/ASE/AOW)
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
@@ -46,7 +48,7 @@
  * [ ] Pointer components in codegen.json components.server_only
  * [ ] Strings < 64 bytes use char[N] fixed arrays
  * [ ] Strings 64-256 bytes use appropriately sized char[N]
- * [ ] Strings > 256 bytes use registry.ctx() mit Lookup-ID?
+ * [ ] Strings > 256 bytes use registry.ctx() with lookup ID?
  * [ ] NO Entity-per-Character (strings are single attributes, not N-Items!)
  * [ ] Lookup-only strings use uint32_t hash (entt::hashed_string)
  * [ ] NO std::shared_ptr in components (use Flyweight Pattern via ctx!)
@@ -63,15 +65,15 @@ namespace ase::player {
 /**
  * @brief Anti-cheat previous-position state for teleport detection (SERVER-ONLY).
  *
- * last_x / last_z is the horizontal position PlayerAccMovSystem observed on the prior tick. The baseline is
- * only meaningful once PlayerAcmpRdyTag is present (set on the first observed tick), so a freshly-spawned
- * player is never flagged before a baseline exists.
+ * The chunk address and the metres inside the chunk are the horizontal position PlayerAccMovSystem observed on the
+ * prior tick. The detector lays the component on the first observed tick, so a freshly-spawned player is never
+ * flagged before a baseline exists.
  */
 struct PlayerStaAcmpComponent {
-    int32_t last_chunk_x = 0;   // Wabenadresse X der letzten Beobachtung (exakt, S2b 2026-08-11)
-    int32_t last_chunk_z = 0;   // Wabenadresse Z der letzten Beobachtung (exakt)
-    float last_local_x = 0.0f;  // Meter in der Wabe X der letzten Beobachtung
-    float last_local_z = 0.0f;  // Meter in der Wabe Z der letzten Beobachtung
+    int32_t last_chunk_x = 0;   // chunk address X of the last observation (exact, S2b 2026-08-11)
+    int32_t last_chunk_z = 0;   // chunk address Z of the last observation (exact)
+    float last_local_x = 0.0f;  // metres inside the chunk, X, of the last observation
+    float last_local_z = 0.0f;  // metres inside the chunk, Z, of the last observation
 };
 
 }  // namespace ase::player

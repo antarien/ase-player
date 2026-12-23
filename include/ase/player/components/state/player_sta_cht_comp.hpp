@@ -7,10 +7,11 @@
  * @brief       Backend cheat-simulation state — the forced superhuman speed for a simulated cheater
  * @description SERVER-ONLY marker present on a real ase-player entity that the backend drives to cheat
  *              (Phase 13 / Task 13.10). The forced horizontal speed sits above the engine movement
- *              authority (PLR_AC_MAX_HORIZONTAL_SPEED), so PlayerSimChtSystem overrides the player's
- *              capped velocity each tick and the anti-cheat detector PlayerAccMovSystem flags it. This
- *              simulates a hacked client ON the real player entity — never a server-authoritative NPC and
- *              never a fabricated trigger; the cheat is induced via the /api/player/cheat backend lever.
+ *              authority (the rush gear movement_gears.rush_mps times anticheat.speed_margin of the player
+ *              catalog), so PlayerSimChtSystem overrides the player's capped velocity each tick and the
+ *              anti-cheat detector PlayerAccMovSystem flags it. This simulates a hacked client ON the real
+ *              player entity — never a server-authoritative NPC and never a fabricated trigger; the cheat is
+ *              induced via the /api/player/cheat backend lever.
  *
  * META
  *
@@ -18,9 +19,10 @@
  * @layer       3 (Module)
  * @category    state
  * @parity      shared
+ * @usecase     usecase:100206 - flag impossible motion
  * @created     2026-06-30
- * @modified    2026-10-07
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-13
+ * @version     00.01.42.00093 [feat]
  * @author      Jan Ohlmann (ADG/ASE/AOW)
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
@@ -46,7 +48,7 @@
  * [ ] Pointer components in codegen.json components.server_only
  * [ ] Strings < 64 bytes use char[N] fixed arrays
  * [ ] Strings 64-256 bytes use appropriately sized char[N]
- * [ ] Strings > 256 bytes use registry.ctx() mit Lookup-ID?
+ * [ ] Strings > 256 bytes use registry.ctx() with lookup ID?
  * [ ] NO Entity-per-Character (strings are single attributes, not N-Items!)
  * [ ] Lookup-only strings use uint32_t hash (entt::hashed_string)
  * [ ] NO std::shared_ptr in components (use Flyweight Pattern via ctx!)
@@ -62,11 +64,11 @@ namespace ase::player {
  * @brief Backend cheat-simulation state for a real ase-player entity (SERVER-ONLY).
  *
  * Present only while the backend drives this player to cheat. forced_speed is the superhuman horizontal
- * speed PlayerSimChtSystem writes into the player's velocity each tick (above PLR_AC_MAX_HORIZONTAL_SPEED),
- * so the realised velocity exceeds the engine movement authority and PlayerAccMovSystem flags it.
+ * speed PlayerSimChtSystem writes into the player's velocity each tick (above the catalog bound rush_mps times
+ * speed_margin), so the realised velocity exceeds the engine movement authority and PlayerAccMovSystem flags it.
  */
 struct PlayerStaChtComponent {
-    float forced_speed = 0.0f;  // Forced horizontal cheat speed (m/s); above PLR_AC_MAX_HORIZONTAL_SPEED
+    float forced_speed = 0.0f;  // Forced horizontal cheat speed (m/s); above the catalog bound rush_mps * speed_margin
 };
 
 }  // namespace ase::player

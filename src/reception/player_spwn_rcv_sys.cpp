@@ -12,7 +12,7 @@
  * @actor       Player Presence Steward (PLAYPRESTE)
  * @created     2026-07-01
  * @modified    2026-10-31
- * @version     00.01.42.00092 [feat]
+ * @version     00.01.43.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -153,6 +153,10 @@
 #include <ase/player/components/request/player_req_spwn_comp.hpp>
 // The errand companion of a spawn request - present only when the frame asked for a walker
 #include <ase/player/components/request/player_req_roam_comp.hpp>
+// The rows of the catalog table spawn_wire on the manager (PlayerCtlgFrmSynSystem)
+#include <ase/player/components/input/player_inp_ctlg_frm_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_rcv_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 // Hub API for the frame code, ase-types for its sentinel and range checks
 #include <ase/hub/api.hpp>
 #include <ase/types/types.hpp>
@@ -211,14 +215,44 @@ void PlayerSpwnRcvSystem::tick(ecs::Registry& registry, float /*dt*/) {
     queue->register_route(spawn_type, transport::LANE_SPW);
     if (!queue->has_inbound(transport::LANE_SPW)) return;
 
+    /**
+     * The places of the frame fields, its length, the drain bound and the stand speed are the rows of the catalog
+     * table spawn_wire on the manager (PlayerCtlgFrmSynSystem). Without them no frame is read: the sync says the miss.
+     * A layout the buffers cannot hold - an id longer than the id field of the request, a field beyond the frame, a
+     * frame beyond the lane buffer - is refused whole, never read past its end.
+     */
+    const PlayerInpCtlgFrmComponent* frm = nullptr;
+    const PlayerInpCtlgRcvComponent* rcv = nullptr;
+    for (auto [manager, frm_row, rcv_row] :
+         registry.view<PlayerMgrTag, PlayerInpCtlgFrmComponent, PlayerInpCtlgRcvComponent>().each()) {
+        (void)manager;
+        frm = &frm_row;
+        rcv = &rcv_row;
+    }
+    if (frm == nullptr || rcv == nullptr) {
+        return;
+    }
+    const uint32_t id_cap = static_cast<uint32_t>(sizeof(PlayerReqSpwnComponent{}.player_id));
+    const bool fits = frm->id_len > 0u && frm->id_len <= id_cap && frm->id_off + frm->id_len <= rcv->frame_size &&
+                      frm->x_off + PLY_CTLG_FLOAT_BYTES <= rcv->frame_size &&
+                      frm->z_off + PLY_CTLG_FLOAT_BYTES <= rcv->frame_size &&
+                      frm->speed_off + PLY_CTLG_FLOAT_BYTES <= rcv->frame_size &&
+                      rcv->frame_size <= transport::LANE_BUF_SZ;
+    if (!fits) {
+        log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerSpwnRcvSystem", hub::GLOBAL, "spawn_wire.frame_size",
+                  static_cast<float>(rcv->frame_size), static_cast<float>(id_cap),
+                  static_cast<float>(transport::LANE_BUF_SZ));
+        return;
+    }
+
     char buf[transport::LANE_BUF_SZ] = {};
     uint32_t msg_len = 0;
     uint32_t drained = 0;
 
-    while (drained < PLR_SPW_RCV_BATCH_MAX &&
+    while (drained < rcv->batch_max &&
            queue->pop_inbound(transport::LANE_SPW, buf, transport::LANE_BUF_SZ, msg_len)) {
         ++drained;
-        if (msg_len < PLR_SPW_FRAME_SZ) {
+        if (msg_len < rcv->frame_size) {
             msg_len = 0;
             continue;
         }
@@ -233,18 +267,18 @@ void PlayerSpwnRcvSystem::tick(ecs::Registry& registry, float /*dt*/) {
         // PlayerLifeSpwnSystem (same module, Dynamics) consumes it next tick and creates the real entity.
         auto request_entity = registry.create();
         auto& request = registry.emplace<PlayerReqSpwnComponent>(request_entity);
-        std::memcpy(request.player_id, buf + PLR_SPW_PLAYER_ID_OFF, PLR_SPW_PLAYER_ID_LEN);
-        request.player_id[PLR_SPW_PLAYER_ID_LEN - 1u] = '\0';
-        std::memcpy(&request.x, buf + PLR_SPW_X_OFF, 4);
-        std::memcpy(&request.z, buf + PLR_SPW_Z_OFF, 4);
+        std::memcpy(request.player_id, buf + frm->id_off, frm->id_len);
+        request.player_id[frm->id_len - 1u] = '\0';
+        std::memcpy(&request.x, buf + frm->x_off, PLY_CTLG_FLOAT_BYTES);
+        std::memcpy(&request.z, buf + frm->z_off, PLY_CTLG_FLOAT_BYTES);
 
         // THE ERRAND IS A COMPANION, NOT A FIELD. A frame that asks for a walker gets a second
         // component on the SAME request entity; a frame that asks for a plain spawn gets none, and
         // the spawn stays exactly what it always was. That is what keeps "no speed given" apart
         // from "speed given as zero" without either of them needing a sentinel.
-        float roam_speed = PLR_SPW_SPEED_NONE;
-        std::memcpy(&roam_speed, buf + PLR_SPW_SPEED_OFF, 4);
-        if (roam_speed > PLR_SPW_SPEED_NONE) {
+        float roam_speed = rcv->speed_none;
+        std::memcpy(&roam_speed, buf + frm->speed_off, PLY_CTLG_FLOAT_BYTES);
+        if (roam_speed > rcv->speed_none) {
             auto& errand = registry.emplace<PlayerReqRoamComponent>(request_entity);
             errand.speed = roam_speed;
         }

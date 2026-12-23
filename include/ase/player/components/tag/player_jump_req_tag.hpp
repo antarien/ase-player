@@ -18,8 +18,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-14
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -69,7 +69,7 @@ namespace ase::player {
  * @brief PlayerJumpReqTag - the figure asks to jump this tick
  *
  * State: the jump input stood while the figure stood on its ground
- * Filter: PlayerHubWalkSystem, which files MOVEMENT_DEFAULT_JUMP_IMPULSE as HUB_PHYS_WALK_JUMP
+ * Filter: PlayerHubWalkSystem, which files the catalog row movement_gears.jump_impulse as HUB_PHYS_WALK_JUMP
  * Added: PlayerCtrlMovSystem, when jump is pressed and PlayerStaPhysComponent.on_ground holds
  * Removed: PlayerHubWalkSystem, once the impulse is filed on the row
  */

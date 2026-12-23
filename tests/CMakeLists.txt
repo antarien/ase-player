@@ -10,8 +10,8 @@ ASE TEST CONFIGURATION
 @usecase     usecase:101557 - receive a spawn request
 @actor       Player Presence Steward (PLAYPRESTE)
 @created     2025-01-30
-@modified    2026-12-02
-@version     00.01.42.00095 [feat]
+@modified    2026-12-07
+@version     00.01.42.00096 [feat]
 
 Copyright (c) Jan Ohlmann. All rights reserved.
 Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -127,3 +127,36 @@ add_test(NAME ${PROJECT_NAME}-standard-test
     COMMAND ${PROJECT_NAME}-standard-test --rts ${CMAKE_CURRENT_SOURCE_DIR}/../data/rts
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+#[[
+THE ACCEPTANCE TEST (usecase:101396 assure engine component quality; register T0711). ase-player-acceptance-test
+reads every criterion of modules/ase-player/acceptance/ and hands the scenario it names to judge_unit of the
+acceptance kernel (manager_space_full: PlayerLifeSpwnSystem started over a registry filled to its entity mask but for
+the criterion's live room). The folder of the criteria reaches it as a compile definition. The runtime follows the
+profile, named target by target: a CMake variable in the link list is refused by the headless check of the
+acceptance programs.
+]]
+add_executable(ase-player-acceptance-test test_player_acceptance.cpp)
+target_compile_definitions(ase-player-acceptance-test PRIVATE
+    DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+    ASE_PLAYER_ACCEPTANCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../acceptance"
+    # The shipped catalog, which AC-AVT-PLAYER-0005 reads itself to judge what the loader laid
+    ASE_PLAYER_CATALOG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../data"
+    ASE_ACCEPTANCE_BUILD="${CMAKE_BINARY_DIR}"
+)
+target_link_libraries(ase-player-acceptance-test
+    PRIVATE
+        ase::player
+        ase::hub
+        ase::json
+        ase::tests-acceptance
+        doctest::doctest
+)
+if(ASE_RUNTIME_PROFILE STREQUAL "embedded")
+    target_link_libraries(ase-player-acceptance-test PRIVATE ase::kernel-embedded)
+else()
+    target_link_libraries(ase-player-acceptance-test PRIVATE ase::ecs)
+endif()
+set_target_properties(ase-player-acceptance-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+# THE UNIT HOOK RUNS THIS PROGRAM, NEVER CTEST: tools/ase-forge/ase-harness/lib/unit_acceptance.py builds this target
+# alone after a write into its unit or its closure and runs it within ASE_ACCEPTANCE_DEADLINE_S (ARCH_ASE_AUT).
+set_target_properties(ase-player-acceptance-test PROPERTIES EXCLUDE_FROM_ALL ON ASE_ACCEPTANCE_DEADLINE_S 300)

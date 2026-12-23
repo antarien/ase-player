@@ -1,0 +1,48 @@
+{
+  "id": "AC-AVT-PLAYER-0003",
+  "statement": "Eine Figur, die mit ganzem Stick laeuft (Sprintstufe 1), will mit 3,5 m/s laufen, dem Trab eines joggenden Menschen; die 8 m/s des Hochformatbaus hat der Gang nicht mehr.",
+  "origin": "PLAN_ASE_VIVARIUM_LANDSCAPE Schritt 3 Punkt 3 (MOVEMENT_DEFAULT_WALK_SPEED 1,4, Laufen 3,5, Rennen 6 bis 7 m/s), Auftrag der Sitzung quer an aut, 2026-12-09 22:10: Einheitskriterium in ase-player, das die Laufgeschwindigkeit als Daten traegt.",
+  "usecase": "usecase:101588 - move player figure over ground",
+  "state": "active",
+  "phase": "red_first",
+  "plan": "PLAN_ASE_VIVARIUM_LANDSCAPE step 3",
+  "scenario": "gait_pace",
+  "given": "one figure with a whole stick forward, sprint level 1, camera yaw yaw and no combat brake",
+  "when": "PlayerCtrlMovSystem runs one tick",
+  "then": "the horizontal wish it lays on PlayerStaVelWishComponent is 3.5 m/s long",
+  "params": {
+    "forward": 1.0,
+    "sprint": 1.0,
+    "rush": 0.0,
+    "yaw": 0.0,
+    "expect_m_s": 3.5
+  },
+  "measure": {
+    "kind": "percentile",
+    "signal": "pace_miss",
+    "bound": 0.001,
+    "from_s": 0.0,
+    "quantile": 1.0
+  },
+  "basis": "pace_miss is the distance in m/s between the length of (vx, vz) of PlayerStaVelWishComponent after one tick of PlayerCtrlMovSystem and expect_m_s. At sprint level 1 the movement takes the running speed of ase-player. RapidCheck draws the camera yaw, which turns the wish and never changes its length. The counter names the 8 m/s of the portrait build, and the measure turns red.",
+  "sources": {
+    "params.forward": "measured: modules/ase-player/src/control/player_ctrl_mov_sys.cpp:241, a stick of length 1 is the whole stick, longer ones are cut to 1",
+    "params.sprint": "measured: modules/ase-player/src/control/player_ctrl_mov_sys.cpp:249, sprint level 1 is the running gear",
+    "params.rush": "measured: modules/ase-player/include/ase/player/components/input/player_inp_ext_comp.hpp:93, rush level 0 adds nothing above the run",
+    "params.yaw": "measured: modules/ase-player/src/control/player_ctrl_mov_sys.cpp:229, yaw 0 looks along minus z",
+    "params.expect_m_s": "measured: docs/ase-docs/tech/clients/plans/vivarium/PLAN_ASE_VIVARIUM_LANDSCAPE.md:408, Laufen 3,5 m/s",
+    "measure.bound": "measured: float32 rounding of 1.4 + 2.1 and of the length of (vx, vz) stays below 0.000001 m/s; 0.001 m/s is the step of the plan number",
+    "measure.from_s": "measured: one tick, one sample",
+    "ranges.yaw": "measured: modules/ase-player/src/control/player_ctrl_mov_sys.cpp:229, the whole turn of the camera, 0 up to 6.2832 rad",
+    "counter.expect_m_s": "measured: docs/ase-docs/tech/clients/plans/vivarium/PLAN_ASE_VIVARIUM_LANDSCAPE.md:509, MOVEMENT_DEFAULT_RUN_SPEED 8 of the portrait build"
+  },
+  "ranges": {
+    "yaw": [
+      0.0,
+      6.2832
+    ]
+  },
+  "counter": {
+    "expect_m_s": 8.0
+  }
+}

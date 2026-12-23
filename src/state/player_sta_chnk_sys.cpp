@@ -11,8 +11,8 @@
  * @category    state
  * @schedule    Dynamics
  * @created     2026-01-22
- * @modified    2026-11-30
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-15
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -157,6 +157,7 @@
 #include <ase/log/log.hpp>
 // Math
 #include <ase/math/math.hpp>
+#include <ase/types/types.hpp>
 
 namespace ase::player {
 using namespace entt::literals;  // For "_hs hashed strings (Hub)
@@ -177,8 +178,10 @@ namespace {
 // SYSTEM IMPLEMENTATION (ORDER: on_start → tick → on_stop)
 // ALL THREE METHODS MUST BE IMPLEMENTED - NO EXCEPTIONS!
 
-void PlayerStaChnkSystem::on_start(ecs::Registry& /*registry*/) {
+void PlayerStaChnkSystem::on_start(ecs::Registry& registry) {
     log::debug("[PlayerStaChnkSystem] Started");
+    // the storage stands before the first pass: it was laid inside a judged Kinetic pass (budget run 13:05, B3034)
+    (void)registry.storage<PlayerChnkChgdTag>();
 }
 
 void PlayerStaChnkSystem::tick(ecs::Registry& registry, float /*dt*/) {
@@ -211,12 +214,25 @@ void PlayerStaChnkSystem::tick(ecs::Registry& registry, float /*dt*/) {
          * noch nie von diesem Erzeuger beschriebene Zeile, auch eine bloss deklarierte.
          */
         uint32_t owner_probe = static_cast<uint32_t>(entity);
-        if (new_chunk_x != chunk.chunk_x || new_chunk_z != chunk.chunk_y ||
-            !hub::is_measured(registry, owner_probe, "PLR_CHK_X"_hs)) {
+        /* The star may hold a chunk this producer never stated in this run: HubValPstRstrSystem gives a figure the
+         * last state of an earlier run back once its seat stands, PLR_CHK_X/Z included. The figure stands where its
+         * position says, so a star value that differs from it is stated again (register B3664). */
+        bool star_differs = false;
+        const float stated_x = hub::get(registry, owner_probe, "PLR_CHK_X"_hs);
+        if (types::is_not_found(stated_x) || !hub::is_measured(registry, owner_probe, "PLR_CHK_X"_hs) ||
+            stated_x != static_cast<float>(new_chunk_x)) {
+            star_differs = true;
+        }
+        const float stated_z = hub::get(registry, owner_probe, "PLR_CHK_Z"_hs);
+        if (types::is_not_found(stated_z) || !hub::is_measured(registry, owner_probe, "PLR_CHK_Z"_hs) ||
+            stated_z != static_cast<float>(new_chunk_z)) {
+            star_differs = true;
+        }
+        if (new_chunk_x != chunk.chunk_x || new_chunk_z != chunk.chunk_y || star_differs) {
             // ONE LINE PER CROSSING (Phase 12 PERF): the window run proves the walk over chunk borders from this
             // edge; PlayerChnkChgdTag stays once laid, so its count in PlayerLogObsvSystem says only that one fell.
-            log::debug("[PlayerStaChnkSystem] figure {} crossed chunk {},{} -> {},{}", owner_probe, chunk.chunk_x,
-                       chunk.chunk_y, new_chunk_x, new_chunk_z);
+            log::debug("[PlayerStaChnkSystem] figure {} crossed chunk {},{} -> {},{} (star stated {}, {})", owner_probe,
+                       chunk.chunk_x, chunk.chunk_y, new_chunk_x, new_chunk_z, stated_x, stated_z);
             chunk.chunk_x = new_chunk_x;
             chunk.chunk_y = new_chunk_z;
 

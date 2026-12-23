@@ -11,9 +11,11 @@
  * @layer       3 (Modules)
  * @category    state/abundance/change
  * @schedule    Dynamics
+ * @usecase     usecase:100207 - emit cheat anomaly
+ * @actor       Cheat Anomaly Warden (CHEAANOWAR)
  * @created     2026-07-19
- * @modified    2026-07-19
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -148,6 +150,8 @@
 // Components from same module ONLY
 #include <ase/player/components/state/player_sta_idnt_comp.hpp>
 #include <ase/player/components/state/player_sta_com_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_acc_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 // types.hpp for constants
 #include <ase/player/types.hpp>
 // Hub for O(1) API
@@ -186,13 +190,21 @@ void PlayerAccComSystem::tick(ecs::Registry& registry, float /*dt*/) {
      * transition only), and the warn logs ONLY on the rising edge — the flag ONSET is the event, not
      * each tick it persists.
      */
+    // The bound: the catalog row anticheat.max_message_rate on the manager row (PlayerCtlgAccSynSystem). Without it
+    // no rate can be judged and the flags of the last pass stand; the sync that lays it says the missing row itself.
+    auto managers = registry.view<PlayerMgrTag, PlayerInpCtlgAccComponent>();
+    if (managers.begin() == managers.end()) {
+        return;
+    }
+    const float bound = managers.get<PlayerInpCtlgAccComponent>(*managers.begin()).message_rate;
+
     auto view = registry.view<PlayerStaIdntComponent, PlayerStaComComponent>();
 
     for (auto [entity, id, com] : view.each()) {
         (void)id;  // identity component selects player entities; fields unused here
         uint32_t owner = static_cast<uint32_t>(entity);
 
-        const bool suspicious = com.message_rate > PLR_AC_MAX_MESSAGE_RATE;
+        const bool suspicious = com.message_rate > bound;
 
         const bool was_suspicious =
             hub::exists(registry, owner, "PLAYER_COMMUNICATION_*"_hs) &&
@@ -201,7 +213,7 @@ void PlayerAccComSystem::tick(ecs::Registry& registry, float /*dt*/) {
 
         if (suspicious && !was_suspicious) {
             log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerAccComSystem", owner,
-                      "message_rate", com.message_rate, 0.0f, PLR_AC_MAX_MESSAGE_RATE);
+                      "message_rate", com.message_rate, 0.0f, bound);
         }
     }
 }

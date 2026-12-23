@@ -8,9 +8,10 @@
  * @layer       3 (Modules)
  * @category    hub
  * @schedule    Dynamics
+ * @usecase     usecase:101588 - move player figure over ground
  * @created     2026-08-09
- * @modified    2026-08-09
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -26,9 +27,9 @@
  *   │  THIS SYSTEM: PlayerHubRoamSystem (tick)                     │
  *   │                                                              │
  *   │  READS:                                                      │
- *   │    - PlayerStaRoamComponent (magnitude and course)           │
- *   │    - PlayerRoamWandTag / PlayerRoamRestTag (the phase)       │
- *   │    - PlayerRoamRunTag (the gear)                             │
+ *   │    - PlayerStaRoamComponent (course)                         │
+ *   │    - PlayerBufRoamComponent (magnitude and gear reading,     │
+ *   │      settled by PlayerSimRoamInpSystem)                      │
  *   │                                                              │
  *   │  WRITES:                                                     │
  *   │    - Hub PLR_CAM_YAW, PLR_INP_FWD, PLR_INP_SPRINT            │
@@ -39,12 +40,11 @@
  *   [PlayerSyncInpSystem → PlayerInpExtComponent → PlayerCtrlMovSystem → velocity → position →
  *    PlayerHubPosSystem → the terrain observer seam → the cell report → the lattice]
  *
- * WHY EVERY BRANCH HERE IS A VIEW
+ * WHY NOTHING IS DECIDED HERE
  *
- * Publishing zero while a walker rests, or a sprint bit while it runs, are not decisions - they
- * are the two phases and the two gears, and both already stand as tags. Asking a component for
- * them inside one loop would put a state machine back into an I/O system; four tag-filtered views
- * state the same thing without a single comparison.
+ * The still reading while a walker rests and the engaged reading while it runs are the two phases
+ * and the two gears, read against the catalog rows; PlayerSimRoamInpSystem settles them with four
+ * tag-filtered views onto PlayerBufRoamComponent, and this I/O system writes what stands there.
  *
  * HUB Pattern (ARCH_ASE_HUB_API v2.0)
  *
@@ -151,12 +151,11 @@
 
 // Own header FIRST
 #include <ase/player/systems/hub/player_hub_roam_sys.hpp>
-// The errand row and the phase and gear tags it is published against
+// The errand row: its course
 #include <ase/player/components/state/player_sta_roam_comp.hpp>
-#include <ase/player/components/tag/player_roam_wand_tag.hpp>
-#include <ase/player/components/tag/player_roam_rest_tag.hpp>
-#include <ase/player/components/tag/player_roam_run_tag.hpp>
-// Module constants (the still and the engaged reading of an input key)
+// The magnitude and the gear reading of this pass (PlayerSimRoamInpSystem)
+#include <ase/player/components/buffer/player_buf_roam_comp.hpp>
+// Module constants
 #include <ase/player/types.hpp>
 // Hub for O(1) API
 #include <ase/hub/api.hpp>
@@ -199,33 +198,13 @@ void PlayerHubRoamSystem::tick(ecs::Registry& registry, float dt) {
     }
 
     /**
-     * MAGNITUDE - the errand's own while a leg is walked, and nothing at all while it rests.
+     * MAGNITUDE AND GEAR - settled by PlayerSimRoamInpSystem from the phase and the gear of this pass; written as
+     * they stand.
      */
-    for (auto [entity, roam] :
-         registry.view<PlayerStaRoamComponent, PlayerRoamWandTag>().each()) {
-        hub::set(registry, static_cast<uint32_t>(entity), "PLR_INP_FWD"_hs, roam.forward);
-    }
-    for (auto [entity, roam] :
-         registry.view<PlayerStaRoamComponent, PlayerRoamRestTag>().each()) {
+    for (auto [entity, roam, input] : registry.view<PlayerStaRoamComponent, PlayerBufRoamComponent>().each()) {
         (void)roam;
-        hub::set(registry, static_cast<uint32_t>(entity), "PLR_INP_FWD"_hs, PLR_ROAM_INPUT_STILL);
-    }
-
-    /**
-     * GEAR - the two views state which of the two speeds the magnitude is meant against. The
-     * excluding view is what keeps the walking gear from needing a tag of its own.
-     */
-    for (auto [entity, roam] :
-         registry.view<PlayerStaRoamComponent, PlayerRoamRunTag>().each()) {
-        (void)roam;
-        hub::set(registry, static_cast<uint32_t>(entity), "PLR_INP_SPRINT"_hs,
-                 PLR_ROAM_INPUT_ENGAGED);
-    }
-    for (auto [entity, roam] :
-         registry.view<PlayerStaRoamComponent>(entt::exclude<PlayerRoamRunTag>).each()) {
-        (void)roam;
-        hub::set(registry, static_cast<uint32_t>(entity), "PLR_INP_SPRINT"_hs,
-                 PLR_ROAM_INPUT_STILL);
+        hub::set(registry, static_cast<uint32_t>(entity), "PLR_INP_FWD"_hs, input.forward);
+        hub::set(registry, static_cast<uint32_t>(entity), "PLR_INP_SPRINT"_hs, input.sprint);
     }
 }
 

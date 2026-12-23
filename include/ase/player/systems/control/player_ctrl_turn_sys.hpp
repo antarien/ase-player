@@ -7,7 +7,7 @@
  * @brief       PlayerCtrlTurnSystem - turns a standing figure on the spot out of its open course
  * @description The calc half of fig.turn (PLAN_ASE_VIVARIUM_PHASE_07_FIGURE 07.7). It adds every turn input
  *              (PlayerInpTurnComponent) onto the open course of its figure (PlayerReqTurnComponent), then
- *              turns PlayerStaYawComponent out of that course by at most MOVEMENT_DEFAULT_TURN_SPEED per
+ *              turns PlayerStaYawComponent out of that course by at most the catalog row movement_gears.turn_rate per
  *              second and drops the course once it is turned out. A figure that walks takes its heading
  *              from the camera (PlayerCtrlInpSystem); its open course is dropped.
  *
@@ -20,8 +20,8 @@
  * @schedule    Dynamics
  * @parity      server_only
  * @created     2026-11-14
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.

@@ -12,8 +12,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-14
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -33,7 +33,8 @@
  *   └──────────────────────────────────────────────────────────────┘
  *          │
  *          ▼
- *   [PlayerStaStsSystem in Dynamics lays PlayerStndWatrTag while the depth lies above PLAYER_WATR_DRY_M]
+ *   [PlayerStaStsSystem in Dynamics judges the depth against the catalog range and lays PlayerStndWatrTag
+ *    while it lies above the dry depth of the catalog]
  *
  * HUB Pattern (ARCH_ASE_HUB_API)
  *
@@ -144,7 +145,7 @@
 // Components from same module
 #include <ase/player/components/input/player_inp_watr_comp.hpp>
 #include <ase/player/components/tag/player_spnd_tag.hpp>
-// types.hpp for the depth bounds
+// types.hpp of the module
 #include <ase/player/types.hpp>
 // Hub for I/O (ALLOWED in Sync Systems!)
 #include <ase/hub/api.hpp>
@@ -178,8 +179,22 @@ void PlayerHubWatrSyncSystem::on_start(ecs::Registry& /*registry*/) {
 void PlayerHubWatrSyncSystem::tick(ecs::Registry& registry, float /*dt*/) {
     /**
      * Every figure on the star carries PlayerSpndTag (PlayerHubSpndSystem adopts it as HUB_PLR_SPND), and that
-     * row is what ase-gis maps; the view over the tag IS the set of figures it answers for.
+     * row is what ase-gis maps; the view over the tag IS the set of figures it answers for. This system copies
+     * the measured depth and judges nothing against the catalog: the valid range of a depth (area_and_water.
+     * water_depth_min and water_depth_max) is judged where the depth is used, in PlayerStaStsSystem. The
+     * bounds of the value itself are the owner's, read from the star once per pass; without them no depth is laid.
      */
+    bool bounds_whole = true;
+    const float depth_floor = hub::get(registry, hub::GLOBAL, "GIS_CONST_HYD_CELL_DEPTH_FLOOR_M"_hs);
+    if (types::is_not_found(depth_floor)) {
+        log::error(log::ERR::CAT::HUB_GLOBAL_MISSING, "PlayerHubWatrSyncSystem", "GIS_CONST_HYD_CELL_DEPTH_FLOOR_M");
+        bounds_whole = false;
+    }
+    const float depth_ceil = hub::get(registry, hub::GLOBAL, "GIS_CONST_HYD_CELL_DEPTH_CEIL_M"_hs);
+    if (types::is_not_found(depth_ceil)) {
+        log::error(log::ERR::CAT::HUB_GLOBAL_MISSING, "PlayerHubWatrSyncSystem", "GIS_CONST_HYD_CELL_DEPTH_CEIL_M");
+        bounds_whole = false;
+    }
     for (auto figure : registry.view<PlayerSpndTag>()) {
         auto owner = static_cast<uint32_t>(figure);
         const bool had_depth = registry.all_of<PlayerInpWatrComponent>(figure);
@@ -198,13 +213,14 @@ void PlayerHubWatrSyncSystem::tick(ecs::Registry& registry, float /*dt*/) {
         }
 
         /**
-         * STEP 2: Read and validate - a depth in m, never negative (hub_metrics.json range)
+         * STEP 2: Read and validate against the range its owner publishes (GIS_CONST_HYD_CELL_DEPTH_FLOOR_M and
+         * _CEIL_M of ase-gis); the player's own use range of a depth is the reader's judgement.
          */
         float depth_m = hub::get(registry, owner, "GIS_HYD_CELL_DEPTH"_hs);
-        if (!types::is_val_float(depth_m) ||
-            !types::is_in_rng_f(depth_m, PLAYER_WATR_DEPTH_MIN_M, PLAYER_WATR_DEPTH_MAX_M)) {
-            log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerHubWatrSyncSystem", owner,
-                      "GIS_HYD_CELL_DEPTH", depth_m, PLAYER_WATR_DEPTH_MIN_M, PLAYER_WATR_DEPTH_MAX_M);
+        if (!bounds_whole || !types::is_val_float(depth_m) ||
+            !types::is_in_rng_f(depth_m, depth_floor, depth_ceil)) {
+            log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerHubWatrSyncSystem", owner, "GIS_HYD_CELL_DEPTH",
+                      depth_m, depth_floor, depth_ceil);
             continue;
         }
 

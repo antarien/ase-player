@@ -13,7 +13,7 @@
  * @schedule    Dynamics
  * @created     2026-11-14
  * @modified    2026-11-30
- * @version     00.01.43.00093 [feat]
+ * @version     00.01.43.00094 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -23,14 +23,15 @@
  * HUB_PHYS_WALK, ase-physics resolves gravity and ground contact and answers with HUB_PHYS_STAND)
  *
  *   [PlayerSimWalkSystem filed the step in its frame: PlayerBufWalkComponent, PlayerBufWalkFrmComponent,
- *    PlayerStaPlcmComponent; PlayerCtrlMovSystem marked PlayerJumpReqTag on a jump]
+ *    PlayerStaPlcmComponent, the jump impulse PlayerBufWalkJumpComponent and, once per placement, the body
+ *    PlayerBufBodyComponent]
  *          │
  *          ▼
  *   ┌──────────────────────────────────────────────────────────────────┐
  *   │  THIS SYSTEM: PlayerHubWalkSystem (Dynamics)                     │
  *   │  READS:  PlayerBufWalkComponent, PlayerBufWalkFrmComponent,      │
- *   │          PlayerStaPlcmComponent, PlayerJumpReqTag,               │
- *   │          PlayerBodyReqTag                                        │
+ *   │          PlayerStaPlcmComponent, PlayerBufWalkJumpComponent,     │
+ *   │          PlayerBufBodyComponent (removed once filed)             │
  *   │  WRITES: row HUB_PHYS_WALK (adopt) and its seven fields; row     │
  *   │          HUB_PHYS_REG_BODY_ADD_FIGR (adopt) once per placement   │
  *   └──────────────────────────────────────────────────────────────────┘
@@ -151,11 +152,12 @@
 // Own header FIRST
 #include <ase/player/systems/hub/player_hub_walk_sys.hpp>
 // Components from same module ONLY
+#include <ase/player/components/buffer/player_buf_body_comp.hpp>
 #include <ase/player/components/buffer/player_buf_walk_comp.hpp>
 #include <ase/player/components/buffer/player_buf_walk_frm_comp.hpp>
+#include <ase/player/components/buffer/player_buf_walk_jump_comp.hpp>
 #include <ase/player/components/state/player_sta_plcm_comp.hpp>
-#include <ase/player/components/tag/player_body_req_tag.hpp>
-#include <ase/player/components/tag/player_jump_req_tag.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 // types.hpp for constants
 #include <ase/player/types.hpp>
 // Hub
@@ -206,48 +208,42 @@ void PlayerHubWalkSystem::tick(ecs::Registry& registry, float /*dt*/) {
     }
 
     /**
-     * PASS 2: the jump impulse, one view per state. A figure that asked to jump gets the impulse for this pass.
+     * PASS 2: the jump impulse PlayerSimWalkSystem settled for this pass (PlayerBufWalkJumpComponent), copied
+     * unchanged.
      */
-    for (auto figure : registry.view<PlayerBufWalkComponent, PlayerStaPlcmComponent, PlayerJumpReqTag>()) {
-        hub::set_f32(registry, static_cast<uint32_t>(figure), "HUB_PHYS_WALK_JUMP"_hs, MOVEMENT_DEFAULT_JUMP_IMPULSE);
+    for (auto [figure, walk, placement, jump] :
+         registry.view<PlayerBufWalkComponent, PlayerStaPlcmComponent, PlayerBufWalkJumpComponent>().each()) {
+        (void)walk;
+        (void)placement;
+        hub::set_f32(registry, static_cast<uint32_t>(figure), "HUB_PHYS_WALK_JUMP"_hs, jump.impulse);
     }
 
     /**
-     * PASS 3: every other figure asks for no jump.
+     * PASS 3: THE FIGURE IS A BODY LIKE EVERY OTHER (register A1698). A figure that was put somewhere files the body
+     * PlayerSimWalkSystem laid (PlayerBufBodyComponent) once on its own entity, at the place it now stands in its
+     * frame. PhysicsHubBodySystem withdraws the row and lays the body afresh, at rest, as it lays a seed or a stone;
+     * gravity, the current, the air and the friction of the ground then act on it, and HUB_PHYS_WALK adds only the
+     * wish of its legs.
      */
-    for (auto figure :
-         registry.view<PlayerBufWalkComponent, PlayerStaPlcmComponent>(entt::exclude<PlayerJumpReqTag>)) {
-        hub::set_f32(registry, static_cast<uint32_t>(figure), "HUB_PHYS_WALK_JUMP"_hs, 0.0f);
-    }
-
-    /**
-     * PASS 4: THE FIGURE IS A BODY LIKE EVERY OTHER (register A1698). A figure that was put somewhere files its body
-     * once on its own entity, at the place it now stands in its frame: mass, fall speed, make and the roughness of its
-     * soles are its own facts (PLR_FIG_*). PhysicsHubBodySystem withdraws the row and lays the body afresh, at rest,
-     * as it lays a seed or a stone; gravity, the current, the air and the friction of the ground then act on it, and
-     * HUB_PHYS_WALK adds only the wish of its legs.
-     */
-    const auto make = static_cast<uint32_t>(entt::hashed_string::value(PLR_FIG_MAKE));
-    for (auto [figure, walk, placement] :
-         registry.view<PlayerBufWalkComponent, PlayerStaPlcmComponent, PlayerBodyReqTag>().each()) {
+    for (auto [figure, walk, placement, filed] :
+         registry.view<PlayerBufWalkComponent, PlayerStaPlcmComponent, PlayerBufBodyComponent>().each()) {
         hub::row_adopt(registry, figure, "HUB_PHYS_REG_BODY_ADD_FIGR"_hs);
         const auto owner = static_cast<uint32_t>(figure);
         hub::set_u32(registry, owner, "HUB_PHYS_REG_BODY_ADD_OWNER"_hs, placement.owner);
         hub::set_f32(registry, owner, "HUB_PHYS_REG_BODY_ADD_X"_hs, walk.x);
         hub::set_f32(registry, owner, "HUB_PHYS_REG_BODY_ADD_Y"_hs, walk.y);
         hub::set_f32(registry, owner, "HUB_PHYS_REG_BODY_ADD_Z"_hs, walk.z);
-        hub::set_f32(registry, owner, "HUB_PHYS_REG_BODY_ADD_MASS"_hs, PLR_FIG_MASS_KG);
-        hub::set_f32(registry, owner, "HUB_PHYS_REG_BODY_ADD_FALL"_hs, PLR_FIG_FALL_MPS);
-        hub::set_u32(registry, owner, "HUB_PHYS_REG_BODY_ADD_MAKE"_hs, make);
-        hub::set_f32(registry, owner, "HUB_PHYS_REG_BODY_ADD_ROUGH"_hs, PLR_FIG_ROUGH_M);
+        hub::set_f32(registry, owner, "HUB_PHYS_REG_BODY_ADD_MASS"_hs, filed.mass_kg);
+        hub::set_f32(registry, owner, "HUB_PHYS_REG_BODY_ADD_FALL"_hs, filed.fall_mps);
+        hub::set_u32(registry, owner, "HUB_PHYS_REG_BODY_ADD_MAKE"_hs, filed.make_hash);
+        hub::set_f32(registry, owner, "HUB_PHYS_REG_BODY_ADD_ROUGH"_hs, filed.rough_m);
         log::debug("[PlayerHubWalkSystem] figure {} files its body (placement {})", owner, placement.seq);
     }
-    registry.clear<PlayerBodyReqTag>();
 
     /**
-     * STEP 4: the request is written; it is answered once.
+     * STEP 4: the body is filed; it is filed once.
      */
-    registry.clear<PlayerJumpReqTag>();
+    registry.clear<PlayerBufBodyComponent>();
 }
 
 void PlayerHubWalkSystem::on_stop(ecs::Registry& /*registry*/) {

@@ -13,8 +13,8 @@
  * @category    hub
  * @schedule    Dynamics
  * @created     2026-11-13
- * @modified    2026-12-01
- * @version     00.01.43.00093 [feat]
+ * @modified    2026-12-08
+ * @version     00.01.43.00094 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -211,7 +211,12 @@ namespace {
 // SYSTEM IMPLEMENTATION (ORDER: on_start → tick → on_stop)
 // ALL THREE METHODS MUST BE IMPLEMENTED - NO EXCEPTIONS!
 
-void PlayerHubMotnSystem::on_start(ecs::Registry& /*registry*/) {
+void PlayerHubMotnSystem::on_start(ecs::Registry& registry) {
+    /* THE STORAGES STAND BEFORE THE FIRST PASS (register B2855, AC-AVT-ECS-0007): a view lays the storage of every
+     * type it names; a type another system laid before is found, not laid twice. This system laid 5 inside the
+     * first Kinetic run of the budget run of 2026-12-08 09:19; laid here, the measured pass lays none. */
+    (void)registry.view<PlayerStaGaitComponent, PlayerStaVelComponent, PlayerStaVelWishComponent, PlayerStaYawComponent>();
+    (void)registry.view<PlayerAreaBndyTag, PlayerGaitRunTag, PlayerGaitStndTag, PlayerGaitWalkTag, PlayerSpndTag>();
     log::debug("[PlayerHubMotnSystem] Started");
 }
 

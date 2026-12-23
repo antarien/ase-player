@@ -8,9 +8,10 @@
  * @layer       3 (Modules)
  * @category    ecs/entity/entitylifecycle
  * @schedule    Dynamics
+ * @usecase     usecase:101555 - receive a despawn request
  * @created     2026-08-30
- * @modified    2026-08-30
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-20
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -39,11 +40,11 @@
  *          ▼
  *   Observer systems in other modules lose their anchor and clean up
  *
- * WHY THIS IS ITS OWN SYSTEM (split from PlayerLifeSpwnSystem, 2026-08-30)
+ * WHY THIS IS ITS OWN SYSTEM
  *
- * The origin answered both request kinds from one tick and sat in the unsplit band. Birth and
- * death read different request components, write different results and share nothing but the
- * identity index. The split is by responsibility; the file size followed, it did not lead.
+ * Birth and death read different request components, write different results and share nothing but the identity
+ * index; PlayerLifeSpwnSystem answers the birth, this system the death. The cut follows the responsibility, not the
+ * size of a file.
  *
  * HUB Pattern (MIG_ASE_HUB_API O(1))
  *
@@ -55,6 +56,12 @@
  *
  * NOTE: Deferred deletion. The request loop only MARKS; the destruction runs after it, over the
  * mark. Destroying inside the request loop would invalidate the view it iterates.
+ *
+ * THROUGH THE LANE JOURNAL (ARCH_ASE_SCHEDULE 6.1a, WRFL_ASE_DEFERRED_DELETION)
+ *
+ * The mark, the answer on the request and the removal of the request are journal entries, applied at the end of the
+ * level. The destruction names the mark, never a range: destroy_holders reads the holders of PlayerDespPndTag at the
+ * apply, after the marks this level laid, so a player marked in this pass goes in this pass.
  *
  * ECS SYSTEM IMPLEMENTATION COMPLIANCE
  *
@@ -155,8 +162,10 @@
 #include <ase/player/components/tag/player_desp_pnd_tag.hpp>
 // types.hpp for constants
 #include <ase/player/types.hpp>
-// Containers SSOT - der Spieler-Index in tick() (NO std:: maps)
+// Containers SSOT - the player index of tick() (NO std:: maps)
 #include <ase/containers/hash_map.hpp>
+// The lane journal: mark, answer, request removal and destruction at the level end (ARCH_ASE_SCHEDULE 6.1a)
+#include <ase/ecs/journal.hpp>
 // Logging
 #include <ase/log/log.hpp>
 
@@ -187,23 +196,19 @@ void PlayerLifeDespSystem::on_start(ecs::Registry& /*registry*/) {
 }
 
 void PlayerLifeDespSystem::tick(ecs::Registry& registry, float /*dt*/) {
+    auto journal = ecs::journal(registry);
+
     /**
-     * DER SPIELER-INDEX WIRD EINMAL JE PASS GEBAUT, NICHT EINMAL JE ANFRAGE.
+     * THE PLAYER INDEX IS BUILT ONCE PER PASS, NOT ONCE PER REQUEST.
      *
-     * Die Frage lautet "gibt es schon eine Zeile mit dieser player_id?" und wurde bis 2026-08-18
-     * mit einer vollstaendigen view<PlayerStaIdntComponent> INNERHALB der Anfrage-Schleife
-     * beantwortet: M Anfragen mal N Spieler. Der Aufwand sah billig aus, weil die Sicht in einer
-     * Zeile stand.
+     * The question is "which row carries this player_id?". A view over PlayerStaIdntComponent inside the request
+     * loop would answer it at M requests times N players; the index answers it at N once per pass and O(1) per
+     * request. Each of the two lifecycle systems builds its own index: a shared map would have to lie in a
+     * component, and a hash map is no POD.
      *
-     * SEIT DEM SCHNITT 2026-08-30 BAUT JEDES DER BEIDEN SYSTEME SEINEN EIGENEN INDEX - einmal je
-     * Takt, O(N). Das ist NICHT der Rueckfall in den alten Defekt: der lag in der SCHLEIFE, nicht
-     * in der Zahl der Systeme. Eine geteilte Karte muesste in einem Component liegen, und eine
-     * HashMap ist kein POD.
-     *
-     * Der Index ist ein VORFILTER, keine Antwort. Er fuehrt Hash auf Entity; wer einen Treffer
-     * hat, vergleicht die Kennung an der Fundstelle nach. Ohne diese Nachpruefung waere eine
-     * Hash-Kollision keine ausbleibende, sondern eine PLAUSIBEL FALSCHE Antwort - der falsche
-     * Spieler, still geloescht. Mit der Nachpruefung ist der schlimmste Fall ein "nicht gefunden".
+     * The index is a PREFILTER, not an answer. It maps a hash to an entity; a hit compares the identity at the found
+     * place again. Without that check a hash collision would not be a missing answer but a PLAUSIBLY WRONG one - the
+     * wrong player, deleted without a word. With it the worst case is "not found".
      */
     containers::HashMap<uint64_t, ecs::Entity> player_by_id;
     for (auto [pe, identity] : registry.view<PlayerStaIdntComponent>().each()) {
@@ -218,20 +223,13 @@ void PlayerLifeDespSystem::tick(ecs::Registry& registry, float /*dt*/) {
     }
 
     /**
-     * STEP 1: Process local despawn requests (use deferred deletion)
+     * STEP 1: Process local despawn requests (use deferred deletion); the mark, the answer and the removal of the
+     * request are journal entries.
      */
-    auto desp_view = registry.view<PlayerReqDespComponent>();
-    auto desp_it = desp_view.begin();
-    auto desp_end = desp_view.end();
-    while (desp_it != desp_end) {
-        auto request_entity = *desp_it;
-        ++desp_it;
-
-        auto& request = registry.get<PlayerReqDespComponent>(request_entity);
+    for (auto [request_entity, request] : registry.view<PlayerReqDespComponent>().each()) {
         bool success = false;
 
-        // Find and mark player for deletion - O(1) gegen den Index, Kennung an der
-        // Fundstelle geprueft.
+        // Find and mark the player for deletion - O(1) against the index, the identity checked at the found place.
         uint64_t desp_hash = PLR_ID_FNV_OFFSET;
         for (uint32_t i = 0;
              i < static_cast<uint32_t>(sizeof(request.player_id)) - 1u
@@ -246,7 +244,7 @@ void PlayerLifeDespSystem::tick(ecs::Registry& registry, float /*dt*/) {
             if (known != nullptr &&
                 std::strncmp(known->player_id, request.player_id,
                              sizeof(known->player_id) - 1) == 0) {
-                registry.emplace_or_replace<PlayerDespPndTag>(desp_hit->second);
+                journal.emplace<PlayerDespPndTag>(desp_hit->second);
                 success = true;
                 log::debug("[PlayerLifeDespSystem] Marked player for despawn");
             }
@@ -256,23 +254,18 @@ void PlayerLifeDespSystem::tick(ecs::Registry& registry, float /*dt*/) {
             log::debug("[PlayerLifeDespSystem] Player not found for despawn");
         }
 
-        auto& result = registry.emplace<PlayerReqDespResComponent>(request_entity);
+        PlayerReqDespResComponent result{};
         result.success = success;
+        journal.emplace(request_entity, result);
 
-        registry.remove<PlayerReqDespComponent>(request_entity);
+        journal.remove<PlayerReqDespComponent>(request_entity);
     }
 
     /**
-     * STEP 2: Destroy entities tagged for despawn (deferred deletion)
+     * STEP 2: Destroy entities tagged for despawn (deferred deletion): the destroy names the mark, so the marks this
+     * level laid go with it.
      */
-    auto pnd_view = registry.view<PlayerDespPndTag>();
-    auto pnd_it = pnd_view.begin();
-    auto pnd_end = pnd_view.end();
-    while (pnd_it != pnd_end) {
-        auto entity = *pnd_it;
-        ++pnd_it;
-        registry.destroy(entity);
-    }
+    journal.destroy_holders<PlayerDespPndTag>();
 }
 
 void PlayerLifeDespSystem::on_stop(ecs::Registry& /*registry*/) {

@@ -6,6 +6,8 @@
     "dependencies": [
         "ase-combat",
         "ase-gis",
+        "ase-json",
+        "ase-kernel",
         "ase-spatial",
         "ase-terrain",
         "ase-transport"
@@ -14,13 +16,29 @@
     "hub_inputs": [
         {
             "key": "CMB_FRZ_STA_SLOW_FACTOR",
-            "component": "PlayerInpCmbComponent",
+            "component": "PlayerInpCmbRawComponent",
             "field": "freeze_slow",
             "type": "float32",
             "default": 0.0,
             "scope": "sim_entity",
-            "description": "Frost fraction of the target speed (CMB_FRZ_STA_SLOW_FACTOR)",
             "source_module": "ase-combat",
+            "description": "Frost share taken off the movement speed of one figure, 0 to 1 (0 no frost, 1 standstill), per owner. CmbSkbAffBbipSystem keeps it in CmbStatFrzStaComponent.slow_factor, CmbHubPubSbasSystem (ase-combat) writes it each tick, PlayerCmbSynSystem (ase-player) reads and range-checks it with HUB_CONST_SHARE_MIN/MAX, and PlayerCtrlMovSystem multiplies the speed with one minus it, next to the slow",
+            "hub_category": "metric",
+            "range": {
+                "range_type": "percentage",
+                "min": 0.0,
+                "max": 1.0
+            }
+        },
+        {
+            "key": "CMB_KBK_ACTIVE",
+            "component": "PlayerInpCmbKnbkRawComponent",
+            "field": "active",
+            "type": "float32",
+            "default": 0.0,
+            "scope": "sim_entity",
+            "source_module": "ase-combat",
+            "description": "Runtime metric: knockback active flag (set conditionally at runtime).",
             "hub_category": "metric",
             "range": {
                 "range_type": "percentage",
@@ -30,7 +48,7 @@
         },
         {
             "key": "CMB_KBK_DISP_X",
-            "component": "PlayerInpCmbKnbkComponent",
+            "component": "PlayerInpCmbKnbkRawComponent",
             "field": "disp_x",
             "type": "float32",
             "default": 0.0,
@@ -44,7 +62,7 @@
         },
         {
             "key": "CMB_KBK_DISP_Y",
-            "component": "PlayerInpCmbKnbkComponent",
+            "component": "PlayerInpCmbKnbkRawComponent",
             "field": "disp_y",
             "type": "float32",
             "default": 0.0,
@@ -58,7 +76,7 @@
         },
         {
             "key": "CMB_KBK_DISP_Z",
-            "component": "PlayerInpCmbKnbkComponent",
+            "component": "PlayerInpCmbKnbkRawComponent",
             "field": "disp_z",
             "type": "float32",
             "default": 0.0,
@@ -72,13 +90,13 @@
         },
         {
             "key": "CMB_LANDING_STUN",
-            "component": "PlayerInpCmbComponent",
+            "component": "PlayerInpCmbRawComponent",
             "field": "landing_stun",
             "type": "float32",
             "default": 0.0,
             "scope": "sim_entity",
-            "description": "Landing stun, positive while it runs (CMB_LANDING_STUN)",
             "source_module": "ase-combat",
+            "description": "Runtime metric: landing stun in seconds remaining, non-negative without a ceiling (CmbStatKbkStunComponent), read by PlayerCmbSynSystem (usecase:101588).",
             "hub_category": "metric",
             "range": {
                 "range_type": "counter",
@@ -87,13 +105,13 @@
         },
         {
             "key": "CMB_PATZER_STUN",
-            "component": "PlayerInpCmbComponent",
+            "component": "PlayerInpCmbRawComponent",
             "field": "patzer_stun",
             "type": "float32",
             "default": 0.0,
             "scope": "sim_entity",
-            "description": "Recovery time left after a blunder (CMB_PATZER_STUN)",
             "source_module": "ase-combat",
+            "description": "Runtime metric: blunder recovery in seconds remaining, non-negative without a ceiling (CmbPtzSynSystem recovery), read by PlayerCmbSynSystem (usecase:101588).",
             "hub_category": "metric",
             "range": {
                 "range_type": "counter",
@@ -102,13 +120,13 @@
         },
         {
             "key": "CMB_SLW_ACTIVE",
-            "component": "PlayerInpCmbComponent",
-            "field": "slow_intensity",
+            "component": "PlayerInpCmbRawComponent",
+            "field": "slow_active",
             "type": "float32",
             "default": 0.0,
             "scope": "sim_entity",
-            "description": "Slow fraction of the target speed (CMB_SLW_INTENSITY)",
             "source_module": "ase-combat",
+            "description": "Runtime metric: slow active flag (set 1.0 conditionally at runtime).",
             "hub_category": "metric",
             "range": {
                 "range_type": "percentage",
@@ -118,13 +136,13 @@
         },
         {
             "key": "CMB_SLW_INTENSITY",
-            "component": "PlayerInpCmbComponent",
+            "component": "PlayerInpCmbRawComponent",
             "field": "slow_intensity",
             "type": "float32",
             "default": 0.0,
             "scope": "sim_entity",
-            "description": "Slow fraction of the target speed (CMB_SLW_INTENSITY)",
             "source_module": "ase-combat",
+            "description": "Runtime metric: slow intensity.",
             "hub_category": "metric",
             "range": {
                 "range_type": "percentage",
@@ -226,6 +244,12 @@
         },
         {
             "key": "CMB_SLW_INTENSITY"
+        },
+        {
+            "key": "GIS_CONST_HYD_CELL_DEPTH_CEIL_M"
+        },
+        {
+            "key": "GIS_CONST_HYD_CELL_DEPTH_FLOOR_M"
         },
         {
             "key": "GIS_HYD_CELL_DEPTH"
@@ -333,6 +357,9 @@
             "key": "PLR_INP_JUMP"
         },
         {
+            "key": "PLR_INP_RUSH"
+        },
+        {
             "key": "PLR_INP_STR"
         },
         {
@@ -357,19 +384,6 @@
             "default": 0.0,
             "scope": "sim_entity",
             "description": "Course of the current leg (radians), published as PLR_CAM_YAW",
-            "hub_category": "metric",
-            "range": {
-                "range_type": "signed"
-            }
-        },
-        {
-            "key": "PLR_INP_FWD",
-            "component": "PlayerStaRoamComponent",
-            "field": "forward",
-            "type": "float32",
-            "default": 0.0,
-            "scope": "sim_entity",
-            "description": "Forward input magnitude of the errand, published while walking",
             "hub_category": "metric",
             "range": {
                 "range_type": "signed"
@@ -510,9 +524,19 @@
             "reliability": "reliable",
             "type": "update",
             "components": [
+                "PlayerBufCtlgWaitComponent",
+                "PlayerDatNumComponent",
+                "PlayerDatTxtComponent",
                 "PlayerInpCamComponent",
                 "PlayerInpChnkCnstComponent",
                 "PlayerInpCmbComponent",
+                "PlayerInpCtlgBandComponent",
+                "PlayerInpCtlgDrwComponent",
+                "PlayerInpCtlgGaitComponent",
+                "PlayerInpCtlgGearComponent",
+                "PlayerInpCtlgMixComponent",
+                "PlayerInpCtlgScalComponent",
+                "PlayerInpCtlgSpanComponent",
                 "PlayerInpExtComponent",
                 "PlayerInpStndComponent",
                 "PlayerInpStndVlcyComponent",
@@ -557,6 +581,7 @@
                 "PlayerGaitStndTag",
                 "PlayerGaitWalkTag",
                 "PlayerJumpReqTag",
+                "PlayerRoamChngTag",
                 "PlayerRoamRestTag",
                 "PlayerRoamRunTag",
                 "PlayerRoamWandTag",
@@ -576,6 +601,7 @@
                 "PlayerGaitStndTag",
                 "PlayerGaitWalkTag",
                 "PlayerJumpReqTag",
+                "PlayerRoamChngTag",
                 "PlayerRoamRestTag",
                 "PlayerRoamRunTag",
                 "PlayerRoamWandTag",
@@ -592,6 +618,75 @@
                 "description": "PlayerBodyReqTag - the figure was put somewhere and files its body with ase-physics",
                 "fields": [],
                 "file": "tag/player_body_req_tag.hpp"
+            },
+            {
+                "name": "PlayerBufCtlgWaitComponent",
+                "description": "Set by PlayerIniSystem while the entity storage has no living room for the catalog rows; tick lays them in the first pass with room. Cleared once the file was read, sound or faulty.",
+                "fields": [
+                    {
+                        "name": "waiting",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "1 while the rows wait for living room, 0 once the file was read"
+                    }
+                ],
+                "file": "buffer/player_buf_ctlg_wait_comp.hpp"
+            },
+            {
+                "name": "PlayerDatNumComponent",
+                "description": "PlayerDatNumComponent - one number row from data/player_catalog.json",
+                "fields": [
+                    {
+                        "name": "table_hash",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "entt::hashed_string of the table name in the file (figure_body, movement_gears, ...)"
+                    },
+                    {
+                        "name": "key_hash",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "entt::hashed_string of the row name in the file (mass_kg, walk_mps, ...)"
+                    },
+                    {
+                        "name": "value",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "the number of the row, inside the bound the schema sets for its place"
+                    }
+                ],
+                "file": "data/player_dat_num_comp.hpp"
+            },
+            {
+                "name": "PlayerDatTxtComponent",
+                "description": "PlayerDatTxtComponent - one text row from data/player_catalog.json",
+                "fields": [
+                    {
+                        "name": "table_hash",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "entt::hashed_string of the table name in the file (roam_mix_words, wire_names)"
+                    },
+                    {
+                        "name": "key_hash",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "entt::hashed_string of the row name in the file (seed, channel_spawn, ...)"
+                    },
+                    {
+                        "name": "text_hash",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "entt::hashed_string of the catalog text; PlayerCtlgIdxResourceManager::get_text holds it"
+                    },
+                    {
+                        "name": "word",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "the number a text \"0x...\" stands for (mixer words of the walker draw), 0 for other texts"
+                    }
+                ],
+                "file": "data/player_dat_txt_comp.hpp"
             },
             {
                 "name": "PlayerDrtyTag",
@@ -681,6 +776,217 @@
                 "file": "input/player_inp_cmb_comp.hpp"
             },
             {
+                "name": "PlayerInpCtlgBandComponent",
+                "description": "PlayerInpCtlgBandComponent - the bounds of the gait bands from the catalog",
+                "fields": [
+                    {
+                        "name": "stand_max",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m/s - movement_gears.min_speed: below this horizontal speed a figure stands"
+                    },
+                    {
+                        "name": "walk_share",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "share - gait_scale.gear_midpoint: where between walk and run gear the walk band ends"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_band_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgDrwComponent",
+                "description": "PlayerInpCtlgDrwComponent - the course change and the draw of a walker from the catalog table roam_journey",
+                "fields": [
+                    {
+                        "name": "turn_min",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "rad - roam_journey.turn_min: smallest course change at a leg change"
+                    },
+                    {
+                        "name": "turn_max",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "rad - roam_journey.turn_max: largest course change at a leg change"
+                    },
+                    {
+                        "name": "side_split",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "share - roam_journey.side_split: a draw below it turns left, above right"
+                    },
+                    {
+                        "name": "resolution",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "count - roam_journey.draw_resolution: fold modulus of one draw"
+                    },
+                    {
+                        "name": "batch_max",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "count - roam_journey.defer_batch_max: phase handovers applied per pass"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_drw_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgGaitComponent",
+                "description": "PlayerInpCtlgGaitComponent - the points of the gears on the gait scale from the catalog table gait_scale",
+                "fields": [
+                    {
+                        "name": "stand",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "place - gait_scale.stand: a figure at rest"
+                    },
+                    {
+                        "name": "walk",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "place - gait_scale.walk: a figure at the walking gear"
+                    },
+                    {
+                        "name": "run",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "place - gait_scale.run: a figure at the running gear"
+                    },
+                    {
+                        "name": "rush",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "place - gait_scale.rush: a figure at the rushing gear"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_gait_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgGearComponent",
+                "description": "PlayerInpCtlgGearComponent - the movement gears of the figure from the catalog table movement_gears",
+                "fields": [
+                    {
+                        "name": "walk_mps",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m/s - movement_gears.walk_mps: walking speed of a person"
+                    },
+                    {
+                        "name": "run_mps",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m/s - movement_gears.run_mps: jogging speed, above the walk gear"
+                    },
+                    {
+                        "name": "rush_mps",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m/s - movement_gears.rush_mps: racing speed, its own gear above the run"
+                    },
+                    {
+                        "name": "turn_rate",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "rad/s - movement_gears.turn_rate: how fast the figure turns"
+                    },
+                    {
+                        "name": "vel_epsilon",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m/s - movement_gears.vel_epsilon: below this speed the figure counts as still"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_gear_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgMixComponent",
+                "description": "PlayerInpCtlgMixComponent - the seed and the axis mixers of the walker draw from the catalog table roam_mix_words",
+                "fields": [
+                    {
+                        "name": "seed",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "word - roam_mix_words.seed: the walk seed"
+                    },
+                    {
+                        "name": "mix_leg",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "word - roam_mix_words.mix_leg: mixer of the leg-length axis"
+                    },
+                    {
+                        "name": "mix_rest",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "word - roam_mix_words.mix_rest: mixer of the rest-length axis"
+                    },
+                    {
+                        "name": "mix_turn",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "word - roam_mix_words.mix_turn: mixer of the course-change axis"
+                    },
+                    {
+                        "name": "mix_side",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "word - roam_mix_words.mix_side: mixer of the turn-direction axis"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_mix_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgScalComponent",
+                "description": "PlayerInpCtlgScalComponent - the speed factors of the combat restriction from the catalog",
+                "fields": [
+                    {
+                        "name": "scale_full",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "factor - combat_restriction.scale_full: speed factor of a figure without restriction"
+                    },
+                    {
+                        "name": "scale_held",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "factor - combat_restriction.scale_held: speed factor of a figure a stun holds"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_scal_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgSpanComponent",
+                "description": "PlayerInpCtlgSpanComponent - the spans of a journey leg and rest from the catalog table roam_journey",
+                "fields": [
+                    {
+                        "name": "leg_min",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "s - roam_journey.leg_min: shortest a single heading is held"
+                    },
+                    {
+                        "name": "leg_max",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "s - roam_journey.leg_max: longest a single heading is held"
+                    },
+                    {
+                        "name": "rest_min",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "s - roam_journey.rest_min: shortest pause between two legs"
+                    },
+                    {
+                        "name": "rest_max",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "s - roam_journey.rest_max: longest pause between two legs"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_span_comp.hpp"
+            },
+            {
                 "name": "PlayerInpExtComponent",
                 "description": "External movement input data from Hub for player systems",
                 "fields": [
@@ -701,6 +1007,12 @@
                         "type": "float32",
                         "default": "0.0f",
                         "description": "Sprint level (0 to 1, share of the way from walk to run) from PLR_INP_SPRINT"
+                    },
+                    {
+                        "name": "inp_rush",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "Rush level (0 to 1, share of the way from run to rush) from PLR_INP_RUSH"
                     },
                     {
                         "name": "inp_jump",
@@ -775,7 +1087,7 @@
                         "name": "jump_m",
                         "type": "float32",
                         "default": "0.0f",
-                        "description": "Per-tick position jump (m); above PLR_AC_TELEPORT_STEP it is a teleport"
+                        "description": "Per-tick position jump (m); above the catalog bound rush_mps * speed_margin it is a teleport"
                     }
                 ],
                 "file": "input/player_inp_tlpt_comp.hpp"
@@ -819,6 +1131,12 @@
                 "file": "request/player_req_roam_comp.hpp"
             },
             {
+                "name": "PlayerRoamChngTag",
+                "description": "PlayerRoamChngTag - the clock of the walker's phase ran out and its phase changes in this pass",
+                "fields": [],
+                "file": "tag/player_roam_chng_tag.hpp"
+            },
+            {
                 "name": "PlayerRoamRestTag",
                 "description": "PlayerRoamRestTag - the walker is resting between two legs",
                 "fields": [],
@@ -844,25 +1162,25 @@
                         "name": "last_chunk_x",
                         "type": "int32",
                         "default": "0",
-                        "description": "Wabenadresse X der letzten Beobachtung (exakt, S2b 2026-08-11)"
+                        "description": "chunk address X of the last observation (exact, S2b 2026-08-11)"
                     },
                     {
                         "name": "last_chunk_z",
                         "type": "int32",
                         "default": "0",
-                        "description": "Wabenadresse Z der letzten Beobachtung (exakt)"
+                        "description": "chunk address Z of the last observation (exact)"
                     },
                     {
                         "name": "last_local_x",
                         "type": "float32",
                         "default": "0.0f",
-                        "description": "Meter in der Wabe X der letzten Beobachtung"
+                        "description": "metres inside the chunk, X, of the last observation"
                     },
                     {
                         "name": "last_local_z",
                         "type": "float32",
                         "default": "0.0f",
-                        "description": "Meter in der Wabe Z der letzten Beobachtung"
+                        "description": "metres inside the chunk, Z, of the last observation"
                     }
                 ],
                 "file": "state/player_sta_acmp_comp.hpp"
@@ -875,7 +1193,7 @@
                         "name": "action_rate",
                         "type": "float32",
                         "default": "0.0f",
-                        "description": "Realised player actions/sec; above PLR_AC_MAX_ACTION_RATE = suspicious"
+                        "description": "Realised player actions/sec; above the row anticheat.max_action_rate = suspicious"
                     }
                 ],
                 "file": "state/player_sta_act_comp.hpp"
@@ -888,7 +1206,7 @@
                         "name": "forced_speed",
                         "type": "float32",
                         "default": "0.0f",
-                        "description": "Forced horizontal cheat speed (m/s); above PLR_AC_MAX_HORIZONTAL_SPEED"
+                        "description": "Forced horizontal cheat speed (m/s); above the catalog bound rush_mps * speed_margin"
                     }
                 ],
                 "file": "state/player_sta_cht_comp.hpp"
@@ -901,7 +1219,7 @@
                         "name": "combat_rate",
                         "type": "float32",
                         "default": "0.0f",
-                        "description": "Realised combat events/sec; above PLR_AC_MAX_COMBAT_RATE = suspicious"
+                        "description": "Realised combat events/sec; above the row anticheat.max_combat_rate = suspicious"
                     }
                 ],
                 "file": "state/player_sta_cmb_comp.hpp"
@@ -914,7 +1232,7 @@
                         "name": "message_rate",
                         "type": "float32",
                         "default": "0.0f",
-                        "description": "Realised chat messages/sec; above PLR_AC_MAX_MESSAGE_RATE = suspicious"
+                        "description": "Realised chat messages/sec; above the row anticheat.max_message_rate = suspicious"
                     }
                 ],
                 "file": "state/player_sta_com_comp.hpp"
@@ -927,7 +1245,7 @@
                         "name": "transaction_rate",
                         "type": "float32",
                         "default": "0.0f",
-                        "description": "Realised economy transactions/sec; above PLR_AC_MAX_TRANSACTION_RATE = suspicious"
+                        "description": "Realised economy transactions/sec; above the row anticheat.max_transaction_rate = suspicious"
                     }
                 ],
                 "file": "state/player_sta_eco_comp.hpp"
@@ -996,7 +1314,7 @@
                         "name": "pos",
                         "type": "float32",
                         "default": "0.0f",
-                        "description": "Place on the gait scale: PLR_GAIT_POS_STND at rest, _WALK at the walking gear, _RUN at the running gear"
+                        "description": "Place on the gait scale: row gait_scale.stand at rest, .walk at the walking gear, .run at the running gear"
                     }
                 ],
                 "file": "state/player_sta_gait_comp.hpp"
@@ -1034,7 +1352,7 @@
                         "name": "modification_rate",
                         "type": "float32",
                         "default": "0.0f",
-                        "description": "Realised inventory modifications/sec; above PLR_AC_MAX_INVENTORY_RATE = suspicious"
+                        "description": "Realised inventory modifications/sec; above the row anticheat.max_inventory_rate = suspicious"
                     }
                 ],
                 "file": "state/player_sta_inv_comp.hpp"
@@ -1222,6 +1540,149 @@
                 "file": "tag/player_area_bndy_tag.hpp"
             },
             {
+                "name": "PlayerBufBodyComponent",
+                "description": "PlayerBufBodyComponent - the body a newly placed figure files once with ase-physics",
+                "fields": [
+                    {
+                        "name": "mass_kg",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "kg - mass of the figure (figure_body.mass_kg)"
+                    },
+                    {
+                        "name": "fall_mps",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m/s - fall speed of the figure in still air (figure_body.fall_mps)"
+                    },
+                    {
+                        "name": "make_hash",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "hash of the make name (wire_names.figure_make)"
+                    },
+                    {
+                        "name": "rough_m",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m - roughness of the soles (figure_body.rough_m)"
+                    }
+                ],
+                "file": "buffer/player_buf_body_comp.hpp"
+            },
+            {
+                "name": "PlayerBufCtlgArnaComponent",
+                "description": "The bytes of data/player_catalog.json or of its schema while PlayerIniSystem and PlayerCtlgPinSystem read and parse them, NUL-terminated by the file edge of the star; it lives in registry.ctx() only and is erased from it when the rows are laid.",
+                "fields": [],
+                "file": "buffer/player_buf_ctlg_arna_comp.hpp"
+            },
+            {
+                "name": "PlayerBufCtlgComponent",
+                "description": "PlayerBufCtlgComponent - one read row of data/player_catalog.json while it waits for its judgment",
+                "fields": [
+                    {
+                        "name": "found",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "PLY_CTLG_FLD_* bits of the fields the reading found in the row"
+                    },
+                    {
+                        "name": "table_hash",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "entt::hashed_string of the table the row stands in"
+                    },
+                    {
+                        "name": "key_hash",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "entt::hashed_string of the row name (\"key\")"
+                    },
+                    {
+                        "name": "place",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "running number of the row in the file, named by the judge when the row breaks a rule"
+                    },
+                    {
+                        "name": "value",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "number of a number row (\"value\")"
+                    }
+                ],
+                "file": "buffer/player_buf_ctlg_comp.hpp"
+            },
+            {
+                "name": "PlayerBufCtlgPinComponent",
+                "description": "PlayerBufCtlgPinComponent - what the schema pins at one place of data/player_catalog.json",
+                "fields": [
+                    {
+                        "name": "key_hash",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "entt::hashed_string of the row name the place must carry (schema key const)"
+                    },
+                    {
+                        "name": "text_hash",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "entt::hashed_string of the fixed text of a text place (schema text const), 0 elsewhere"
+                    }
+                ],
+                "file": "buffer/player_buf_ctlg_pin_comp.hpp"
+            },
+            {
+                "name": "PlayerBufCtlgRuleComponent",
+                "description": "PlayerBufCtlgRuleComponent - the rule the schema sets for a number place of data/player_catalog.json",
+                "fields": [
+                    {
+                        "name": "lo",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "lower bound of the number (schema minimum, exclusiveMinimum or const)"
+                    },
+                    {
+                        "name": "hi",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "upper bound of the number (schema maximum or const)"
+                    },
+                    {
+                        "name": "lo_open",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "1: the number lies above lo (exclusiveMinimum), 0: from lo on"
+                    },
+                    {
+                        "name": "whole",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "1: the number is a whole number (schema type integer)"
+                    }
+                ],
+                "file": "buffer/player_buf_ctlg_rule_comp.hpp"
+            },
+            {
+                "name": "PlayerBufCtlgTxtComponent",
+                "description": "PlayerBufCtlgTxtComponent - the catalog text a read text row of data/player_catalog.json carries",
+                "fields": [
+                    {
+                        "name": "text_hash",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "entt::hashed_string of the catalog text (\"text\"); its characters stand in the catalog index"
+                    },
+                    {
+                        "name": "word",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "the number a text \"0x...\" stands for, read by the loader; 0 for other texts"
+                    }
+                ],
+                "file": "buffer/player_buf_ctlg_txt_comp.hpp"
+            },
+            {
                 "name": "PlayerBufPstComponent",
                 "description": "PlayerBufPstComponent - was von dieser Figur auf dem Weg in die Ablage ist",
                 "fields": [
@@ -1257,6 +1718,51 @@
                     }
                 ],
                 "file": "buffer/player_buf_pst_comp.hpp"
+            },
+            {
+                "name": "PlayerBufRoamComponent",
+                "description": "PlayerBufRoamComponent - the walker input of this pass, settled from its phase and its gear",
+                "fields": [
+                    {
+                        "name": "forward",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "forward magnitude: the errand's while a leg is walked, input_still while it rests"
+                    },
+                    {
+                        "name": "sprint",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "sprint reading: input_engaged in the running gear, input_still otherwise"
+                    }
+                ],
+                "file": "buffer/player_buf_roam_comp.hpp"
+            },
+            {
+                "name": "PlayerBufSessCntComponent",
+                "description": "PlayerBufSessCntComponent - the number of live session index slots of this pass",
+                "fields": [
+                    {
+                        "name": "count",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "slots - session index slots given in this pass (PLR_ACTIVE_COUNT)"
+                    }
+                ],
+                "file": "buffer/player_buf_sess_cnt_comp.hpp"
+            },
+            {
+                "name": "PlayerBufSessComponent",
+                "description": "PlayerBufSessComponent - the session index slot a live figure is published under in this pass",
+                "fields": [
+                    {
+                        "name": "owner_key",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "hash of \"PLR_ACTIVE_<slot>\", the Hub owner of PLR_OWNER for this figure"
+                    }
+                ],
+                "file": "buffer/player_buf_sess_comp.hpp"
             },
             {
                 "name": "PlayerBufWalkComponent",
@@ -1313,6 +1819,19 @@
                     }
                 ],
                 "file": "buffer/player_buf_walk_frm_comp.hpp"
+            },
+            {
+                "name": "PlayerBufWalkJumpComponent",
+                "description": "PlayerBufWalkJumpComponent - the jump impulse a walking figure files in this pass",
+                "fields": [
+                    {
+                        "name": "impulse",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "N*s - jump impulse of this pass, 0 without a jump (HUB_PHYS_WALK_JUMP)"
+                    }
+                ],
+                "file": "buffer/player_buf_walk_jump_comp.hpp"
             },
             {
                 "name": "PlayerChnkChgdTag",
@@ -1393,6 +1912,437 @@
                     }
                 ],
                 "file": "input/player_inp_cmb_knbk_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCmbKnbkRawComponent",
+                "description": "The knockback flag and displacement the combat star carries for a player figure, as read",
+                "fields": [
+                    {
+                        "name": "active",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "Knockback flag of the star, a share, or FloatNotFound (CMB_KBK_ACTIVE)"
+                    },
+                    {
+                        "name": "disp_x",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "Ground displacement along combat X, metres, or FloatNotFound (CMB_KBK_DISP_X)"
+                    },
+                    {
+                        "name": "disp_y",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "Ground displacement along combat Y, metres, or FloatNotFound (CMB_KBK_DISP_Y)"
+                    },
+                    {
+                        "name": "disp_z",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "Height displacement, metres, or FloatNotFound (CMB_KBK_DISP_Z)"
+                    }
+                ],
+                "file": "input/player_inp_cmb_knbk_raw_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCmbRawComponent",
+                "description": "The movement restriction values the combat star carries for a player figure, as read",
+                "fields": [
+                    {
+                        "name": "slow_active",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "Slow flag of the star, a share, or FloatNotFound (CMB_SLW_ACTIVE)"
+                    },
+                    {
+                        "name": "slow_intensity",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "Slow share of the target speed, or FloatNotFound (CMB_SLW_INTENSITY)"
+                    },
+                    {
+                        "name": "freeze_slow",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "Frost share of the target speed, or FloatNotFound (CMB_FRZ_STA_SLOW_FACTOR)"
+                    },
+                    {
+                        "name": "landing_stun",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "Landing stun seconds, or FloatNotFound (CMB_LANDING_STUN)"
+                    },
+                    {
+                        "name": "patzer_stun",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "Blunder recovery seconds, or FloatNotFound (CMB_PATZER_STUN)"
+                    }
+                ],
+                "file": "input/player_inp_cmb_raw_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCmbShrComponent",
+                "description": "The share range of the combat star on the player manager row",
+                "fields": [
+                    {
+                        "name": "share_min",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "Lower share bound of the star (HUB_CONST_SHARE_MIN)"
+                    },
+                    {
+                        "name": "share_max",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "Upper share bound of the star (HUB_CONST_SHARE_MAX)"
+                    }
+                ],
+                "file": "input/player_inp_cmb_shr_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgAccComponent",
+                "description": "PlayerInpCtlgAccComponent - the rate bounds of the catalog table anticheat the detectors judge with",
+                "fields": [
+                    {
+                        "name": "action_rate",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "1/s - anticheat.max_action_rate: most player actions per second"
+                    },
+                    {
+                        "name": "combat_rate",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "1/s - anticheat.max_combat_rate: most combat actions per second"
+                    },
+                    {
+                        "name": "message_rate",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "1/s - anticheat.max_message_rate: most chat messages per second"
+                    },
+                    {
+                        "name": "transaction_rate",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "1/s - anticheat.max_transaction_rate: most trades per second"
+                    },
+                    {
+                        "name": "inventory_rate",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "1/s - anticheat.max_inventory_rate: most inventory changes per second"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_acc_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgAreaComponent",
+                "description": "PlayerInpCtlgAreaComponent - the area margins and water depths from the catalog table area_and_water",
+                "fields": [
+                    {
+                        "name": "edge_m",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m - area_and_water.area_edge_m: margin kept from a border of the loaded raster"
+                    },
+                    {
+                        "name": "rim_m",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m - area_and_water.area_rim_m: band inside a border in which a figure stands on the rim"
+                    },
+                    {
+                        "name": "reach_chunks",
+                        "type": "int32",
+                        "default": "0",
+                        "description": "chunks - area_and_water.frame_reach_chunks: walk before the frame is laid again"
+                    },
+                    {
+                        "name": "depth_min",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m - area_and_water.water_depth_min: lowest valid measured water depth"
+                    },
+                    {
+                        "name": "depth_max",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m - area_and_water.water_depth_max: highest valid measured water depth"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_area_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgBodyComponent",
+                "description": "PlayerInpCtlgBodyComponent - the body of the figure from the catalog tables figure_body and wire_names",
+                "fields": [
+                    {
+                        "name": "mass_kg",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "kg - figure_body.mass_kg: what gravity and the current act on"
+                    },
+                    {
+                        "name": "fall_mps",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m/s - figure_body.fall_mps: fall speed of the body in still air"
+                    },
+                    {
+                        "name": "rough_m",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m - figure_body.rough_m: roughness of the soles against the ground"
+                    },
+                    {
+                        "name": "make_hash",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "hash - wire_names.figure_make: make of the body ase-physics carries back"
+                    },
+                    {
+                        "name": "jump_impulse",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m/s - movement_gears.jump_impulse: speed of the push off the ground"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_body_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgCmbComponent",
+                "description": "PlayerInpCtlgCmbComponent - the rows of the catalog table combat_restriction a sync reads with",
+                "fields": [
+                    {
+                        "name": "flag_set_min",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "level - combat_restriction.flag_set_min: a star flag at or above it counts as set"
+                    },
+                    {
+                        "name": "stun_none",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "s - combat_restriction.stun_none: stun seconds of a figure no stun holds"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_cmb_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgFrmComponent",
+                "description": "PlayerInpCtlgFrmComponent - the field places of the spawn frame from the catalog table spawn_wire",
+                "fields": [
+                    {
+                        "name": "id_off",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "bytes - spawn_wire.player_id_off: offset of the player id behind the type byte"
+                    },
+                    {
+                        "name": "id_len",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "bytes - spawn_wire.player_id_len: fixed length of the player id field"
+                    },
+                    {
+                        "name": "x_off",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "bytes - spawn_wire.x_off: offset of the float x"
+                    },
+                    {
+                        "name": "z_off",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "bytes - spawn_wire.z_off: offset of the float z"
+                    },
+                    {
+                        "name": "speed_off",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "bytes - spawn_wire.speed_off: offset of the float roam speed"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_frm_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgIdntComponent",
+                "description": "PlayerInpCtlgIdntComponent - the start of the player id of a host entry from the catalog table wire_names",
+                "fields": [
+                    {
+                        "name": "prefix_hash",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "hash - wire_names.seat_prefix: text the player id of a host entry starts with"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_idnt_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgKeyComponent",
+                "description": "PlayerInpCtlgKeyComponent - the two readings of an input key from the catalog table roam_journey",
+                "fields": [
+                    {
+                        "name": "still",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "level - roam_journey.input_still: the key is not engaged this tick"
+                    },
+                    {
+                        "name": "engaged",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "level - roam_journey.input_engaged: the key is engaged this tick"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_key_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgMrgnComponent",
+                "description": "PlayerInpCtlgMrgnComponent - the speed margin of the catalog table anticheat the movement detector judges with",
+                "fields": [
+                    {
+                        "name": "speed_margin",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "factor - anticheat.speed_margin: tolerance over the rush gear (slopes, knockback, latency)"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_mrgn_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgRcvComponent",
+                "description": "PlayerInpCtlgRcvComponent - the drain bounds of the spawn frame from the catalog table spawn_wire",
+                "fields": [
+                    {
+                        "name": "frame_size",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "bytes - spawn_wire.frame_size: length of a whole spawn frame"
+                    },
+                    {
+                        "name": "batch_max",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "frames - spawn_wire.rcv_batch_max: most spawn frames drained in one pass"
+                    },
+                    {
+                        "name": "speed_none",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m/s - spawn_wire.speed_none: roam speed that means \"spawn and stand\""
+                    }
+                ],
+                "file": "input/player_inp_ctlg_rcv_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgSerComponent",
+                "description": "PlayerInpCtlgSerComponent - the serial type ids of the player from the catalog table spawn_wire",
+                "fields": [
+                    {
+                        "name": "typ_state",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "id - spawn_wire.serial_typ_state: serial type of a player state blob"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_ser_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgSessComponent",
+                "description": "PlayerInpCtlgSessComponent - the session index bounds from the catalog table session_index",
+                "fields": [
+                    {
+                        "name": "slot_max",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "slots - session_index.slot_max: most PLR_ACTIVE_<i> index slots published"
+                    },
+                    {
+                        "name": "key_max",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "characters - session_index.key_max: room of a built key \"PLR_ACTIVE_<i>\""
+                    },
+                    {
+                        "name": "digit_max",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "digits - session_index.digit_max: decimal digits a slot index may carry"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_sess_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgSlotComponent",
+                "description": "PlayerInpCtlgSlotComponent - the seat range of a host entry from the catalog table spawn_wire",
+                "fields": [
+                    {
+                        "name": "seat_min",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "seat - spawn_wire.seat_min: lowest seat filed as PLR_SEAT (seat 0 is the host)"
+                    },
+                    {
+                        "name": "seat_limit",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "seat - spawn_wire.seat_limit: first seat a float hub value no longer carries exactly"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_slot_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgStsComponent",
+                "description": "PlayerInpCtlgStsComponent - the stored state numbers and the dry depth from the catalog",
+                "fields": [
+                    {
+                        "name": "ground",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "state - state_values.ground: stored state of a figure on the ground"
+                    },
+                    {
+                        "name": "jumping",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "state - state_values.jumping: stored state of a jumping figure"
+                    },
+                    {
+                        "name": "falling",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "state - state_values.falling: stored state of a falling figure"
+                    },
+                    {
+                        "name": "dry_m",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m - area_and_water.water_dry: depth at or below which a cell carries no water"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_sts_comp.hpp"
+            },
+            {
+                "name": "PlayerInpCtlgSwimComponent",
+                "description": "PlayerInpCtlgSwimComponent - the stored swimming state and the eye height from the catalog",
+                "fields": [
+                    {
+                        "name": "swimming",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "state - state_values.swimming: stored state of a figure in water above its eyes"
+                    },
+                    {
+                        "name": "eye_m",
+                        "type": "float32",
+                        "default": "0.0f",
+                        "description": "m - movement_gears.eye_height: water deeper than this lifts the figure off its soles"
+                    }
+                ],
+                "file": "input/player_inp_ctlg_swim_comp.hpp"
             },
             {
                 "name": "PlayerInpGrndComponent",
@@ -1499,6 +2449,12 @@
                     }
                 ],
                 "file": "input/player_inp_turn_comp.hpp"
+            },
+            {
+                "name": "PlayerLifeAskTag",
+                "description": "PlayerLifeAskTag - a figure born in this pass still has to ask ase-lifecycle for its life",
+                "fields": [],
+                "file": "tag/player_life_ask_tag.hpp"
             },
             {
                 "name": "PlayerLoclTag",
@@ -1763,6 +2719,99 @@
                     }
                 ],
                 "file": "state/player_sta_yaw_comp.hpp"
+            },
+            {
+                "name": "PlayerStatObsvAcctComponent",
+                "description": "PlayerStatObsvAcctComponent - the account counts the second observation line logged last, and its heartbeats",
+                "fields": [
+                    {
+                        "name": "dirty",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "Figures marked changed (PlayerDrtyTag), as last logged"
+                    },
+                    {
+                        "name": "spawned",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "Figures in the world (PlayerSpndTag), as last logged"
+                    },
+                    {
+                        "name": "chunk_changed",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "Figures marked as having crossed a chunk (PlayerChnkChgdTag), as last logged"
+                    },
+                    {
+                        "name": "beats",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "Heartbeats the logged counts held, the logging one included (0: nothing logged yet)"
+                    }
+                ],
+                "file": "state/player_stat_obsv_acct_comp.hpp"
+            },
+            {
+                "name": "PlayerStatObsvGaitComponent",
+                "description": "PlayerStatObsvGaitComponent - the player and gait counts the observation line logged last",
+                "fields": [
+                    {
+                        "name": "players",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "Players with an identity row, as last logged"
+                    },
+                    {
+                        "name": "idle",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "Figures standing (PlayerGaitStndTag), as last logged"
+                    },
+                    {
+                        "name": "walk",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "Figures walking (PlayerGaitWalkTag), as last logged"
+                    },
+                    {
+                        "name": "run",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "Figures running (PlayerGaitRunTag), as last logged"
+                    },
+                    {
+                        "name": "jump",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "Figures jumping, as last logged"
+                    }
+                ],
+                "file": "state/player_stat_obsv_gait_comp.hpp"
+            },
+            {
+                "name": "PlayerStatObsvMedmComponent",
+                "description": "PlayerStatObsvMedmComponent - the media counts the observation line logged last, and its heartbeats",
+                "fields": [
+                    {
+                        "name": "fall",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "Figures falling, as last logged"
+                    },
+                    {
+                        "name": "water",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "Figures standing in water (PlayerStndWatrTag), as last logged"
+                    },
+                    {
+                        "name": "beats",
+                        "type": "uint32",
+                        "default": "0",
+                        "description": "Heartbeats the logged counts held, the logging one included (0: nothing logged yet)"
+                    }
+                ],
+                "file": "state/player_stat_obsv_medm_comp.hpp"
             }
         ]
     },
@@ -1827,6 +2876,46 @@
                 "file": "sync/player_cmb_syn_sys.hpp"
             },
             {
+                "name": "PlayerCtlgAccSynSystem",
+                "file": "sync/player_ctlg_acc_syn_sys.hpp"
+            },
+            {
+                "name": "PlayerCtlgBodySynSystem",
+                "file": "sync/player_ctlg_body_syn_sys.hpp"
+            },
+            {
+                "name": "PlayerCtlgCmbSynSystem",
+                "file": "sync/player_ctlg_cmb_syn_sys.hpp"
+            },
+            {
+                "name": "PlayerCtlgFrmSynSystem",
+                "file": "sync/player_ctlg_frm_syn_sys.hpp"
+            },
+            {
+                "name": "PlayerCtlgGearSynSystem",
+                "file": "sync/player_ctlg_gear_syn_sys.hpp"
+            },
+            {
+                "name": "PlayerCtlgIdxSystem",
+                "file": "initialization/player_ctlg_idx_sys.hpp"
+            },
+            {
+                "name": "PlayerCtlgJdgSystem",
+                "file": "initialization/player_ctlg_jdg_sys.hpp"
+            },
+            {
+                "name": "PlayerCtlgPinSystem",
+                "file": "initialization/player_ctlg_pin_sys.hpp"
+            },
+            {
+                "name": "PlayerCtlgRoamSynSystem",
+                "file": "sync/player_ctlg_roam_syn_sys.hpp"
+            },
+            {
+                "name": "PlayerCtrlCmbSystem",
+                "file": "control/player_ctrl_cmb_sys.hpp"
+            },
+            {
                 "name": "PlayerCtrlInpSystem",
                 "file": "control/player_ctrl_inp_sys.hpp"
             },
@@ -1837,6 +2926,10 @@
             {
                 "name": "PlayerHubChrPubSystem",
                 "file": "hub/player_hub_chr_pub_sys.hpp"
+            },
+            {
+                "name": "PlayerHubLifeAskSystem",
+                "file": "hub/player_hub_life_ask_sys.hpp"
             },
             {
                 "name": "PlayerHubMotnSystem",
@@ -1885,6 +2978,10 @@
             {
                 "name": "PlayerHubWatrSyncSystem",
                 "file": "sync/player_hub_watr_sync_sys.hpp"
+            },
+            {
+                "name": "PlayerIniSystem",
+                "file": "initialization/player_ini_sys.hpp"
             },
             {
                 "name": "PlayerLifeDespSystem",
@@ -1943,6 +3040,14 @@
                 "file": "simulation/player_sim_knbk_sys.hpp"
             },
             {
+                "name": "PlayerSimRoamInpSystem",
+                "file": "simulation/player_sim_roam_inp_sys.hpp"
+            },
+            {
+                "name": "PlayerSimSessSystem",
+                "file": "simulation/player_sim_sess_sys.hpp"
+            },
+            {
                 "name": "PlayerSimTlptSystem",
                 "file": "simulation/player_sim_tlpt_sys.hpp"
             },
@@ -1953,6 +3058,10 @@
             {
                 "name": "PlayerSimWrldSystem",
                 "file": "simulation/player_sim_wrld_sys.hpp"
+            },
+            {
+                "name": "PlayerSpwnIdnSystem",
+                "file": "reception/player_spwn_idn_sys.hpp"
             },
             {
                 "name": "PlayerSpwnRcvSystem",

@@ -5,9 +5,10 @@
  *
  * @file        player_hub_roam_sys.hpp
  * @brief       PlayerHubRoamSystem - publishes a walker's errand as ordinary player input
- * @description SERVER-ONLY: the hub half of the journey (SYN pattern). It carries the forward
- *              magnitude and the heading of PlayerStaRoamComponent onto PLR_INP_FWD and
- *              PLR_CAM_YAW - the very keys a human client's input arrives on - and computes
+ * @description SERVER-ONLY: the hub half of the journey (SYN pattern). It carries the heading of
+ *              PlayerStaRoamComponent onto PLR_CAM_YAW and the forward magnitude and the sprint
+ *              reading PlayerSimRoamInpSystem settled on PlayerBufRoamComponent onto PLR_INP_FWD and
+ *              PLR_INP_SPRINT - the very keys a human client's input arrives on - and computes
  *              nothing. That is what keeps a backend-driven walker from being a second kind of
  *              actor: downstream, nobody can tell where the input came from, because there is no
  *              second path.
@@ -16,9 +17,11 @@
  * @layer       3 (Modules)
  * @category    hub
  * @schedule    Dynamics
+ * @usecase     usecase:101588 - move player figure over ground
+ * @actor       SS/PC
  * @created     2026-08-09
- * @modified    2026-08-09
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -52,8 +55,8 @@ namespace ase::player {
  * @brief Hub half of a backend-driven player's journey (SERVER-ONLY)
  *
  * @schedule Dynamics — after the two phase systems, so the published input is this tick's decision
- * @reads    PlayerStaRoamComponent
- * @writes   Hub PLR_INP_FWD, PLR_CAM_YAW (owner = the player entity, as the human path uses)
+ * @reads    PlayerStaRoamComponent (heading), PlayerBufRoamComponent (forward, sprint)
+ * @writes   Hub PLR_INP_FWD, PLR_INP_SPRINT, PLR_CAM_YAW (owner = the player entity, as the human path uses)
  */
 class PlayerHubRoamSystem : public ecs::System {
 public:

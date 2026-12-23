@@ -16,7 +16,7 @@
  * @schedule    Dynamics
  * @created     2026-11-13
  * @modified    2026-11-23
- * @version     00.01.45.00095 [feat]
+ * @version     00.01.45.00096 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -50,7 +50,7 @@
  * HUB_PHYS_STAND; this system bounds the horizontal place only.
  *
  * THE RIM IS THE RASTER, NEVER A CIRCLE (usecase:101612, HUB_GIS_GRND). The figure is held inside the four chunk
- * borders of the loaded elevation raster, each moved in by PLR_AREA_EDGE_M or by the capsule radius of the body
+ * borders of the loaded elevation raster, each moved in by the catalog row area_and_water.area_edge_m or by the capsule radius of the body
  * (PlayerInpGrndComponent.radius), whichever is larger; every axis is set back on its own, and
  * only the outward part of the velocity goes, so a figure that runs against a border slides along it. The edges
  * move out when ase-gis loads a neighbouring chunk; ase-physics holds the walking body at the same borders
@@ -168,6 +168,8 @@
 #include <ase/player/components/state/player_sta_vel_wish_comp.hpp>
 #include <ase/player/components/tag/player_area_bndy_tag.hpp>
 #include <ase/player/components/tag/player_mgr_tag.hpp>
+// The area rows of the catalog on the manager (PlayerCtlgBodySynSystem)
+#include <ase/player/components/input/player_inp_ctlg_area_comp.hpp>
 // types.hpp for the margin the figure keeps from the rim
 #include <ase/player/types.hpp>
 // ase-types (Layer 0) for the positive-float predicate
@@ -210,7 +212,18 @@ void PlayerSimBndySystem::tick(ecs::Registry& registry, float /*dt*/) {
         chunk_size = edge.chunk_size;
         edge_loaded = true;
     }
-    if (!edge_loaded) {
+    // The margin and the rim band are the rows area_and_water.area_edge_m and area_rim_m on the manager
+    // (PlayerCtlgBodySynSystem); without them no figure is bounded in this pass.
+    float edge_m = 0.0f;
+    float rim_m = 0.0f;
+    bool area_loaded = false;
+    for (auto [mgr, area] : registry.view<PlayerMgrTag, PlayerInpCtlgAreaComponent>().each()) {
+        (void)mgr;
+        edge_m = area.edge_m;
+        rim_m = area.rim_m;
+        area_loaded = true;
+    }
+    if (!edge_loaded || !area_loaded) {
         return;
     }
 
@@ -221,13 +234,13 @@ void PlayerSimBndySystem::tick(ecs::Registry& registry, float /*dt*/) {
          registry.view<PlayerInpGrndComponent, PlayerStaPosComponent, PlayerStaVelComponent>().each()) {
         /**
          * STEP 1: The world place on the two horizontal axes, and the box the figure may stand in: the four chunk
-         * borders of the loaded raster, each moved in by the margin. The margin is PLR_AREA_EDGE_M or the capsule
+         * borders of the loaded raster, each moved in by the margin. The margin is the catalog row area_edge_m or the capsule
          * radius of the body, whichever is larger: the glass of PhysicsWalkBndySystem holds the centre one radius
          * inside the edge, and a box wider than the glass never trips, so the outward speed was never taken and the
          * figure reported a run the held body did not make (register B0915). A raster narrower than twice the
          * margin holds the figure on the middle line of that axis.
          */
-        const float margin = math::max(PLR_AREA_EDGE_M, grnd.radius);
+        const float margin = math::max(edge_m, grnd.radius);
         const float world_x = static_cast<float>(pos.chunk_x) * chunk_size + pos.local_x;
         const float world_z = static_cast<float>(pos.chunk_z) * chunk_size + pos.local_z;
         const float mid_x = (grnd.west + grnd.east) * 0.5f;
@@ -239,14 +252,14 @@ void PlayerSimBndySystem::tick(ecs::Registry& registry, float /*dt*/) {
 
         /**
          * STEP 2: Inside the box the figure walks free. A figure this system set onto an edge stands ON it in the
-         * next frame, a rounding step to either side: within PLR_AREA_RIM_M of an edge it is on the rim, the rim
+         * next frame, a rounding step to either side: within the rim band area_rim_m of an edge it is on the rim, the rim
          * state holds and nothing is set back. Without that band the state stood for the one frame of the set-back
          * and fell before the drawing host read it (measured 2026-11-17, case 07-G of the adapter test).
          */
         const bool inside_x = world_x >= min_x && world_x <= max_x;
         const bool inside_z = world_z >= min_z && world_z <= max_z;
-        const bool free_x = world_x > min_x + PLR_AREA_RIM_M && world_x < max_x - PLR_AREA_RIM_M;
-        const bool free_z = world_z > min_z + PLR_AREA_RIM_M && world_z < max_z - PLR_AREA_RIM_M;
+        const bool free_x = world_x > min_x + rim_m && world_x < max_x - rim_m;
+        const bool free_z = world_z > min_z + rim_m && world_z < max_z - rim_m;
         if (free_x && free_z) {
             registry.remove<PlayerAreaBndyTag>(figure);  // inside again: the rim state of this frame is off
             continue;

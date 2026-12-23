@@ -14,8 +14,8 @@
  * @schedule    Dynamics
  * @parity      server_only
  * @created     2026-11-19
- * @modified    2026-11-19
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-08
+ * @version     00.01.43.00094 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -45,7 +45,7 @@
  * row of the request goes with the pass all the same, so the request is read once.
  *
  * A SEAT PAST THE RANGE OF PLR_SEAT IS REFUSED, NEVER ROUNDED: PLR_SEAT is a float hub value, which
- * carries a whole number exactly only below PLR_HUB_SLOT_LIMIT (2^24, ARCH_ASE_CODEGEN_NET 7.6).
+ * carries a whole number exactly only below the catalog row spawn_wire.seat_limit (2^24, ARCH_ASE_CODEGEN_NET 7.6).
  *
  * HUB Pattern (ARCH_ASE_HUB_HS)
  *
@@ -149,6 +149,9 @@
 #include <ase/player/components/request/player_req_spwn_res_comp.hpp>
 #include <ase/player/components/state/player_sta_slot_comp.hpp>
 #include <ase/player/components/tag/player_slot_pnd_tag.hpp>
+// The seat range of the catalog table spawn_wire on the manager (PlayerCtlgFrmSynSystem)
+#include <ase/player/components/input/player_inp_ctlg_slot_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 #include <ase/player/types.hpp>
 // Hub for the per-entity value
 #include <ase/hub/api.hpp>
@@ -176,8 +179,10 @@ namespace {
 // SYSTEM IMPLEMENTATION (ORDER: on_start → tick → on_stop)
 // ALL THREE METHODS MUST BE IMPLEMENTED - NO EXCEPTIONS!
 
-void PlayerHubSlotPubSystem::on_start(ecs::Registry& /*registry*/) {
+void PlayerHubSlotPubSystem::on_start(ecs::Registry& registry) {
     log::debug("[PlayerHubSlotPubSystem] Started");
+    // the storage stands before the first pass: it was laid inside a judged Kinetic pass (budget run 13:05, B3034)
+    (void)registry.storage<PlayerStaSlotComponent>();
 }
 
 void PlayerHubSlotPubSystem::tick(ecs::Registry& registry, float /*dt*/) {
@@ -186,9 +191,16 @@ void PlayerHubSlotPubSystem::tick(ecs::Registry& registry, float /*dt*/) {
      * filter, and the figure the seat row lands on is another entity than the request, so neither
      * write changes the walked set.
      */
+    /* The seat range a float hub value carries exactly is the pair of rows spawn_wire.seat_min and seat_limit on the
+       manager (PlayerCtlgFrmSynSystem); without it no seat is filed in this pass, the sync says the miss. */
+    const PlayerInpCtlgSlotComponent* seats = nullptr;
+    for (auto [manager, row] : registry.view<PlayerMgrTag, PlayerInpCtlgSlotComponent>().each()) {
+        (void)manager;
+        seats = &row;
+    }
     for (auto [request, slot, answer] : registry.view<PlayerReqSlotComponent, PlayerReqSpwnResComponent>().each()) {
         registry.emplace_or_replace<PlayerSlotPndTag>(request);
-        if (!answer.success) {
+        if (!answer.success || seats == nullptr || seats->seat_limit == 0u) {
             continue;
         }
         const auto figure = static_cast<uint32_t>(answer.spawned_entity);
@@ -196,7 +208,7 @@ void PlayerHubSlotPubSystem::tick(ecs::Registry& registry, float /*dt*/) {
             log::error(log::ERR::CAT::INVALID_ENTITY, "PlayerHubSlotPubSystem", figure);
             continue;
         }
-        if (!ase::types::is_in_rng_u32(slot.seat, PLR_HUB_SLOT_MIN, PLR_HUB_SLOT_LIMIT - 1u)) {
+        if (!ase::types::is_in_rng_u32(slot.seat, seats->seat_min, seats->seat_limit - 1u)) {
             log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerHubSlotPubSystem", figure, "PLR_SEAT",
                       static_cast<float>(slot.seat));
             continue;

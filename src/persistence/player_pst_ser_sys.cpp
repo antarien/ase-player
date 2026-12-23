@@ -16,7 +16,7 @@
  * @schedule    Preservation
  * @created     2026-01-22
  * @modified    2026-11-04
- * @version     00.01.42.00092 [feat]
+ * @version     00.01.42.00094 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -161,6 +161,9 @@
 #include <ase/player/components/buffer/player_buf_pst_comp.hpp>
 #include <ase/player/components/tag/player_pst_dty_tag.hpp>
 #include <ase/player/components/tag/player_spnd_tag.hpp>
+// The serial type ids of the catalog table spawn_wire on the manager (PlayerCtlgFrmSynSystem)
+#include <ase/player/components/input/player_inp_ctlg_ser_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 #include <ase/player/types.hpp>
 // Serialization (Layer 2)
 #include <ase/serial/serial.hpp>
@@ -209,6 +212,17 @@ void PlayerPstSerSystem::tick(ecs::Registry& registry, float /*dt*/) {
      */
     auto& blobs = registry.ctx().emplace<serial::SerialJsnResourceManager>();
 
+    /* The serial type of the state blob is the row spawn_wire.serial_typ_state on the manager
+       (PlayerCtlgFrmSynSystem); without it no player is serialized in this pass and its dirty mark stays. */
+    const PlayerInpCtlgSerComponent* types_row = nullptr;
+    for (auto [manager, row] : registry.view<PlayerMgrTag, PlayerInpCtlgSerComponent>().each()) {
+        (void)manager;
+        types_row = &row;
+    }
+    if (types_row == nullptr) {
+        return;
+    }
+
     /**
      * Use iterator pattern for entity creation during iteration
      */
@@ -228,7 +242,7 @@ void PlayerPstSerSystem::tick(ecs::Registry& registry, float /*dt*/) {
 
         auto& jsn_buf = registry.emplace<serial::SerialBufJsnComponent>(ser);
         jsn_buf.src_id = blobs.store_blob(&pos, sizeof(PlayerStaPosComponent));
-        jsn_buf.src_typ = SERIAL_TYP_PLR_STA;
+        jsn_buf.src_typ = static_cast<serial::TypId>(types_row->typ_state);
         jsn_buf.src_siz = sizeof(PlayerStaPosComponent);
         jsn_buf.st = serial::SERIAL_ST_PND;
 

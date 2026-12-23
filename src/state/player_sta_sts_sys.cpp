@@ -15,8 +15,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-01-22
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00095 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -47,9 +47,10 @@
  *   PlayerStaChnkSystem (chunk association), PlayerLogObsvSystem (figures in water)
  *
  * WATER UNDER THE FIGURE (CAUSA_ASE_HYDRO, "Wasser je Ort", item 6; B0358). PlayerHubWatrSyncSystem lays
- * the depth of the cell under the figure on it in Reception; this system lays PlayerStndWatrTag while that
- * depth lies above PLAYER_WATR_DRY_M and takes it off when the depth falls to it or the measurement is
- * withdrawn. Two passes, neither of which filters on the tag it lays or takes.
+ * the depth of the cell under the figure on it in Reception; this system judges it against the use range of the
+ * catalog (area_and_water.water_depth_min and water_depth_max, PlayerInpCtlgAreaComponent), lays
+ * PlayerStndWatrTag while that depth lies above the dry depth of the catalog and takes it off when the depth
+ * falls to it or the measurement is withdrawn. Two passes, neither of which filters on the tag it lays or takes.
  *
  * HUB Pattern (MIG_ASE_HUB_API O(1))
  *
@@ -62,7 +63,7 @@
  * THE STATE NAMES THE MEDIUM, THE GAIT IS A TAG (PLAN_ASE_VIVARIUM_PHASE_07_FIGURE 07.5). Standing,
  * walking and running used to be three values of sts, chosen here from the sprint input. They are
  * the tags PlayerGaitStndTag, PlayerGaitWalkTag and PlayerGaitRunTag now, set by
- * PlayerStaGaitSystem from the horizontal speed; a figure on the ground gets PLAYER_STATE_GROUND
+ * PlayerStaGaitSystem from the horizontal speed; a figure on the ground gets the catalog row state_values.ground
  * here whatever its gait. The sprint input keeps its reader in PlayerCtrlMovSystem, which picks the
  * speed gear from it.
  *
@@ -165,6 +166,13 @@
 #include <ase/player/components/state/player_sta_idnt_comp.hpp>
 #include <ase/player/components/input/player_inp_watr_comp.hpp>
 #include <ase/player/components/tag/player_stnd_watr_tag.hpp>
+// The state rows of the catalog on the manager (PlayerCtlgBodySynSystem)
+#include <ase/player/components/input/player_inp_ctlg_sts_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_swim_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_area_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
+// Types for the range check of the depth
+#include <ase/types/types.hpp>
 // types.hpp for constants
 #include <ase/player/types.hpp>
 // Logging
@@ -189,8 +197,10 @@ namespace {
 // SYSTEM IMPLEMENTATION (ORDER: on_start → tick → on_stop)
 // ALL THREE METHODS MUST BE IMPLEMENTED - NO EXCEPTIONS!
 
-void PlayerStaStsSystem::on_start(ecs::Registry& /*registry*/) {
+void PlayerStaStsSystem::on_start(ecs::Registry& registry) {
     log::debug("[PlayerStaStsSystem] Started");
+    // the storage stands before the first pass: it was laid inside a judged Kinetic pass (budget run 13:05, B3034)
+    (void)registry.storage<PlayerStndWatrTag>();
 }
 
 void PlayerStaStsSystem::tick(ecs::Registry& registry, float /*dt*/) {
@@ -199,6 +209,21 @@ void PlayerStaStsSystem::tick(ecs::Registry& registry, float /*dt*/) {
      * The gait on the ground (stand, walk, run) is not decided here: PlayerStaGaitSystem sets it
      * as a tag from the horizontal speed. This system names the medium only.
      */
+    /* The stored state numbers, the dry depth and the use range of a depth are the catalog rows on the manager
+       (PlayerCtlgBodySynSystem); without them no state is set and no water tag is laid in this pass. */
+    const PlayerInpCtlgStsComponent* states = nullptr;
+    for (auto [manager, row] : registry.view<PlayerMgrTag, PlayerInpCtlgStsComponent>().each()) {
+        (void)manager;
+        states = &row;
+    }
+    const PlayerInpCtlgAreaComponent* area = nullptr;
+    for (auto [manager, row] : registry.view<PlayerMgrTag, PlayerInpCtlgAreaComponent>().each()) {
+        (void)manager;
+        area = &row;
+    }
+    if (states == nullptr || area == nullptr) {
+        return;
+    }
     auto view = registry.view<
         PlayerStaIdntComponent,
         PlayerStaVelComponent,
@@ -214,12 +239,12 @@ void PlayerStaStsSystem::tick(ecs::Registry& registry, float /*dt*/) {
          * STEP 2: Determine the medium from ground contact and vertical velocity
          */
         if (physics.on_ground) {
-            state.sts = PLAYER_STATE_GROUND;
+            state.sts = static_cast<uint8_t>(states->ground);
         } else {
             if (vel.vy > 0.0f) {
-                state.sts = PLAYER_STATE_JUMPING;
+                state.sts = static_cast<uint8_t>(states->jumping);
             } else {
-                state.sts = PLAYER_STATE_FALLING;
+                state.sts = static_cast<uint8_t>(states->falling);
             }
         }
     }
@@ -227,14 +252,41 @@ void PlayerStaStsSystem::tick(ecs::Registry& registry, float /*dt*/) {
     /**
      * STEP 3: Water under the figure. The view walks the measured depth and never filters on the tag it
      * lays, so laying or taking PlayerStndWatrTag leaves the set this pass walks unchanged. A cell above
-     * PLAYER_WATR_DRY_M carries water, a cell at or below it is dry; taking a tag the figure does not
-     * carry is a no-op. PlayerLogObsvSystem reports how many figures stand in water.
+     * the dry depth (catalog row area_and_water.water_dry) carries water, a cell at or below it is dry; taking a tag
+     * the figure does not carry is a no-op. PlayerLogObsvSystem reports how many figures stand in water.
      */
     for (auto [entity, water] : registry.view<PlayerInpWatrComponent>().each()) {
-        if (water.depth_m > PLAYER_WATR_DRY_M) {
+        /* A depth outside the use range of the catalog (area_and_water.water_depth_min and water_depth_max) is
+           no water the figure can stand in; it changes neither the water tag nor the state. */
+        if (!types::is_in_rng_f(water.depth_m, area->depth_min, area->depth_max)) {
+            log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerStaStsSystem", static_cast<uint32_t>(entity),
+                      "PlayerInpWatrComponent.depth_m", water.depth_m, area->depth_min, area->depth_max);
+            continue;
+        }
+        if (water.depth_m > states->dry_m) {
             registry.emplace_or_replace<PlayerStndWatrTag>(entity);
         } else {
             registry.remove<PlayerStndWatrTag>(entity);
+        }
+    }
+
+    /**
+     * STEP 3b: Water above the eyes. A figure whose cell holds water deeper than its eye height (catalog row
+     * movement_gears.eye_height) cannot stand with its head above it: its soles leave the ground and it swims,
+     * whatever ground contact or vertical velocity said in STEP 2. Without the swimming rows on the manager no
+     * figure is set swimming in this pass.
+     */
+    const PlayerInpCtlgSwimComponent* swim = nullptr;
+    for (auto [manager, row] : registry.view<PlayerMgrTag, PlayerInpCtlgSwimComponent>().each()) {
+        (void)manager;
+        swim = &row;
+    }
+    if (swim != nullptr) {
+        for (auto [entity, water, state] : registry.view<PlayerInpWatrComponent, PlayerStaStsComponent>().each()) {
+            (void)entity;
+            if (types::is_in_rng_f(water.depth_m, area->depth_min, area->depth_max) && water.depth_m > swim->eye_m) {
+                state.sts = static_cast<uint8_t>(swim->swimming);
+            }
         }
     }
 

@@ -9,8 +9,8 @@
  *              realised economy transactions per second this player performs. The game simulation
  *              drives it (and the backend cheat lever PLR_CHEAT_DUPE induces it deterministically via
  *              PlayerSimEcoSystem); the detector PlayerAccEcoSystem compares it against the engine
- *              authority PLR_AC_MAX_TRANSACTION_RATE and flags the exact contract topic
- *              "ECONOMY_TRANSACTION_*" (ANTI_CHEAT_COMPONENT_CONTRACT.md) consumed by EconomyAuditor.
+ *              authority, the catalog row anticheat.max_transaction_rate, and flags the exact contract
+ *              topic "ECONOMY_TRANSACTION_*" (ANTI_CHEAT_COMPONENT_CONTRACT.md) consumed by EconomyAuditor.
  *
  * META
  *
@@ -18,9 +18,10 @@
  * @layer       3 (Module)
  * @category    state
  * @parity      shared
+ * @usecase     usecase:100207 - emit cheat anomaly
  * @created     2026-07-19
- * @modified    2026-10-07
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  * @author      Jan Ohlmann (ADG/ASE/AOW)
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
@@ -46,7 +47,7 @@
  * [ ] Pointer components in codegen.json components.server_only
  * [ ] Strings < 64 bytes use char[N] fixed arrays
  * [ ] Strings 64-256 bytes use appropriately sized char[N]
- * [ ] Strings > 256 bytes use registry.ctx() mit Lookup-ID?
+ * [ ] Strings > 256 bytes use registry.ctx() with lookup ID?
  * [ ] NO Entity-per-Character (strings are single attributes, not N-Items!)
  * [ ] Lookup-only strings use uint32_t hash (entt::hashed_string)
  * [ ] NO std::shared_ptr in components (use Flyweight Pattern via ctx!)
@@ -63,11 +64,11 @@ namespace ase::player {
  *
  * transaction_rate is the realised economy transactions per second this player performs. Driven by
  * the game simulation (or induced by the PLR_CHEAT_DUPE backend lever via PlayerSimEcoSystem); read
- * by PlayerAccEcoSystem against PLR_AC_MAX_TRANSACTION_RATE toward the "ECONOMY_TRANSACTION_*"
- * contract topic.
+ * by PlayerAccEcoSystem against the catalog row anticheat.max_transaction_rate toward the
+ * "ECONOMY_TRANSACTION_*" contract topic.
  */
 struct PlayerStaEcoComponent {
-    float transaction_rate = 0.0f;  // Realised economy transactions/sec; above PLR_AC_MAX_TRANSACTION_RATE = suspicious
+    float transaction_rate = 0.0f;  // Realised economy transactions/sec; above the row anticheat.max_transaction_rate = suspicious
 };
 
 }  // namespace ase::player

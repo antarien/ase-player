@@ -8,9 +8,10 @@
  * @layer       3 (Modules)
  * @category    ecs/entity/entitylifecycle
  * @schedule    Dynamics
+ * @usecase     usecase:101588 - move player figure over ground
  * @created     2026-08-30
- * @modified    2026-08-30
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -153,6 +154,13 @@
 #include <ase/player/components/state/player_sta_roam_comp.hpp>
 #include <ase/player/components/tag/player_roam_rest_tag.hpp>
 #include <ase/player/components/tag/player_roam_run_tag.hpp>
+// The gears, the journey rows, the mixer words and the key readings of the catalog on the manager
+#include <ase/player/components/input/player_inp_ctlg_gear_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_span_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_drw_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_mix_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_key_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 // types.hpp for constants - and for the draw sequence plr_roam_fraction / plr_roam_span
 #include <ase/player/types.hpp>
 // Logging
@@ -186,6 +194,27 @@ void PlayerLifeRoamIniSystem::on_start(ecs::Registry& /*registry*/) {
 }
 
 void PlayerLifeRoamIniSystem::tick(ecs::Registry& registry, float /*dt*/) {
+    /* The gears, the rest span, the draw modulus, the mixer words and the key readings are the catalog rows on the
+       manager (PlayerCtlgGearSynSystem, PlayerCtlgRoamSynSystem); without them no errand is set in this pass and the
+       requests wait for the pass that has them. */
+    const PlayerInpCtlgGearComponent* gears = nullptr;
+    const PlayerInpCtlgSpanComponent* span = nullptr;
+    const PlayerInpCtlgDrwComponent* drw = nullptr;
+    const PlayerInpCtlgMixComponent* mix = nullptr;
+    const PlayerInpCtlgKeyComponent* key = nullptr;
+    for (auto [manager, gear_row, span_row, drw_row, mix_row, key_row] :
+         registry.view<PlayerMgrTag, PlayerInpCtlgGearComponent, PlayerInpCtlgSpanComponent, PlayerInpCtlgDrwComponent,
+                       PlayerInpCtlgMixComponent, PlayerInpCtlgKeyComponent>().each()) {
+        (void)manager;
+        gears = &gear_row;
+        span = &span_row;
+        drw = &drw_row;
+        mix = &mix_row;
+        key = &key_row;
+    }
+    if (gears == nullptr || span == nullptr || drw == nullptr || mix == nullptr || key == nullptr) {
+        return;
+    }
     /**
      * STEP 1: Every answered spawn request that carried an errand
      *
@@ -234,21 +263,21 @@ void PlayerLifeRoamIniSystem::tick(ecs::Registry& registry, float /*dt*/) {
          * exactly one decision maker.
          */
         const uint32_t owner = static_cast<uint32_t>(walker);
-        const bool runs = errand.speed > MOVEMENT_DEFAULT_WALK_SPEED;
-        const float gear = runs ? MOVEMENT_DEFAULT_RUN_SPEED : MOVEMENT_DEFAULT_WALK_SPEED;
-        if (errand.speed > MOVEMENT_DEFAULT_RUN_SPEED) {
+        const bool runs = errand.speed > gears->walk_mps;
+        const float gear = runs ? gears->run_mps : gears->walk_mps;
+        if (errand.speed > gears->run_mps) {
             log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerLifeRoamIniSystem", owner,
-                      "errand_speed", errand.speed, 0.0f, MOVEMENT_DEFAULT_RUN_SPEED);
+                      "errand_speed", errand.speed, 0.0f, gears->run_mps);
         }
         auto& roam = registry.emplace<PlayerStaRoamComponent>(walker);
         roam.speed = errand.speed;
-        roam.forward = math::min(errand.speed / gear, PLR_ROAM_INPUT_ENGAGED);
+        roam.forward = math::min(errand.speed / gear, key->engaged);
         roam.heading =
-            plr_roam_span(plr_roam_fraction(owner, roam.leg_index, PLR_ROAM_MIX_TURN),
+            plr_roam_span(plr_roam_fraction(owner, roam.leg_index, mix->mix_turn, mix->seed, drw->resolution),
                           0.0f, math::TWO_PI);
         roam.leg_sec =
-            plr_roam_span(plr_roam_fraction(owner, roam.leg_index, PLR_ROAM_MIX_REST),
-                          PLR_ROAM_REST_MIN_SEC, PLR_ROAM_REST_MAX_SEC);
+            plr_roam_span(plr_roam_fraction(owner, roam.leg_index, mix->mix_rest, mix->seed, drw->resolution),
+                          span->rest_min, span->rest_max);
         registry.emplace<PlayerRoamRestTag>(walker);
         if (runs) {
             registry.emplace<PlayerRoamRunTag>(walker);

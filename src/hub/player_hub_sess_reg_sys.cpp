@@ -14,7 +14,7 @@
  * @actor       Hub Value Bridge (HUBVAL)
  * @created     2026-08-06
  * @modified    2026-08-06
- * @version     00.01.42.00092 [feat]
+ * @version     00.01.43.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -22,16 +22,16 @@
  *
  * CAUSAL CHAIN (CAUSA_PLR_HUB_SESS_REG: Session Index Register Publishing)
  *
- *   [PlayerStaIdntComponent + PlayerStaPosComponent]
+ *   [PlayerBufSessComponent per live figure + PlayerBufSessCntComponent on the manager — PlayerSimSessSystem
+ *    gave the slots of this pass and built their owner keys]
  *          │
- *          │ the live player entities of this tier
  *          ▼
  *   ┌─────────────────────────────────────────────┐
  *   │  THIS SYSTEM: PlayerHubSessRegSystem        │
  *   │                                             │
  *   │  READS:                                     │
- *   │    → PlayerStaIdntComponent (identity)         │
- *   │    → PlayerStaPosComponent (position)        │
+ *   │    → PlayerBufSessComponent (owner key)     │
+ *   │    → PlayerBufSessCntComponent (count)      │
  *   │    → "PLR_ACTIVE_COUNT"_hs (previous count) │
  *   │                                             │
  *   │  WRITES:                                    │
@@ -46,8 +46,8 @@
  * HUB Pattern (MIG_ASE_HUB_API O(1)):
  *
  * READS (from player module via Components):
- *   PlayerStaIdntComponent  → Player identity for iteration
- *   PlayerStaPosComponent → Only live, positioned players belong in the register
+ *   PlayerBufSessComponent    → the owner key of the slot of each live, positioned figure
+ *   PlayerBufSessCntComponent → the number of slots of this pass (manager row)
  *
  * READS (from Hub):
  *   "PLR_ACTIVE_COUNT"_hs → previous count, so the summary line is emitted on CHANGE only
@@ -153,9 +153,10 @@
 
 // Own header FIRST
 #include <ase/player/systems/hub/player_hub_sess_reg_sys.hpp>
-// Components from same module
-#include <ase/player/components/state/player_sta_pos_comp.hpp>
-#include <ase/player/components/state/player_sta_idnt_comp.hpp>
+// Components from same module: the slots of this pass and their number (PlayerSimSessSystem)
+#include <ase/player/components/buffer/player_buf_sess_cnt_comp.hpp>
+#include <ase/player/components/buffer/player_buf_sess_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 // Module constants
 #include <ase/player/types.hpp>
 // Hub for O(1) API
@@ -164,8 +165,6 @@
 #include <ase/types/types.hpp>
 // Logging
 #include <ase/log/log.hpp>
-// Slot key hashing
-#include <entt/core/hashed_string.hpp>
 
 #include <cstdint>
 
@@ -178,42 +177,7 @@ using namespace entt::literals;  // For "_hs hashed strings (Hub)
  */
 namespace {
 
-/**
- * Build the Hub owner of one session index slot: the hash of "PLR_ACTIVE_<slot>".
- *
- * The key is assembled character by character because a module may not use std::string; the
- * digits fall out least significant first and are copied back in reverse. This MUST stay
- * byte-identical to the consumer side (terrain_strm_obs_sync_sys.cpp, world_player_routes.cpp),
- * because the two sides only ever meet in the resulting hash.
- */
-uint32_t session_slot_owner(uint32_t slot) {
-    char key[PLR_SESS_KEY_MAX] = {};
-    const char prefix[] = "PLR_ACTIVE_";
-
-    uint32_t len = 0;
-    while (prefix[len] != '\0' && len + 1u < PLR_SESS_KEY_MAX) {
-        key[len] = prefix[len];
-        ++len;
-    }
-
-    char digits[PLR_SESS_DIGIT_MAX] = {};
-    uint32_t digit_count = 0;
-    uint32_t rest = slot;
-    do {
-        digits[digit_count] = static_cast<char>('0' + static_cast<char>(rest % 10u));
-        ++digit_count;
-        rest /= 10u;
-    } while (rest != 0u && digit_count < PLR_SESS_DIGIT_MAX);
-
-    while (digit_count > 0u && len + 1u < PLR_SESS_KEY_MAX) {
-        --digit_count;
-        key[len] = digits[digit_count];
-        ++len;
-    }
-    key[len] = '\0';
-
-    return entt::hashed_string{key}.value();
-}
+// No helper functions: the slots and their owner keys are given by PlayerSimSessSystem.
 
 }  // anonymous namespace
 
@@ -235,21 +199,17 @@ void PlayerHubSessRegSystem::tick(ecs::Registry& registry, float /*dt*/) {
     const uint32_t prev_count = had_previous ? static_cast<uint32_t>(prev_count_f) : 0u;
 
     /**
-     * STEP 2: Walk the live players and stamp one index slot each.
-     * Views are created on demand, not stored as member variables. PlayerStaPosComponent is part of
-     * the view because a player without a position cannot serve any consumer of this register -
-     * every one of them resolves the slot to PLR_POS_X/Y/Z.
+     * STEP 2: Write every slot PlayerSimSessSystem gave in this pass.
+     * The slots and their number stand on PlayerBufSessComponent and on PlayerBufSessCntComponent of the manager
+     * row; without the count no slot was given in this pass, and the register of the last pass stands.
      */
-    auto view = registry.view<PlayerStaIdntComponent, PlayerStaPosComponent>();
+    auto managers = registry.view<PlayerMgrTag, PlayerBufSessCntComponent>();
+    if (managers.begin() == managers.end()) {
+        return;
+    }
+    const uint32_t slot = managers.get<PlayerBufSessCntComponent>(*managers.begin()).count;
 
-    uint32_t slot = 0;
-    for (auto [entity, id, pos] : view.each()) {
-        if (slot >= PLR_SESS_SLOT_MAX) {
-            log::warn(log::WRN::CAT::CAPACITY_REACHED, "PlayerHubSessRegSystem",
-                      "session_slots", static_cast<float>(PLR_SESS_SLOT_MAX));
-            break;
-        }
-
+    for (auto [entity, sess] : registry.view<PlayerBufSessComponent>().each()) {
         const uint32_t owner = static_cast<uint32_t>(entity);
         /**
          * SABOTAGE-BESTAND (Betreiber 2026-08-10): Identitaet im Hub-float - muss behoben werden.
@@ -264,8 +224,7 @@ void PlayerHubSessRegSystem::tick(ecs::Registry& registry, float /*dt*/) {
          * (Gang ueber die Zeilenart HUB_LIFE_ALIV); der letzte Leser ist die Webserver-Route
          * world_player_routes.cpp, deren Almanach-Umbau im Register gefuehrt ist.
          */
-        hub::set(registry, session_slot_owner(slot), "PLR_OWNER"_hs, static_cast<float>(owner));
-        ++slot;
+        hub::set(registry, sess.owner_key, "PLR_OWNER"_hs, static_cast<float>(owner));
     }
 
     /**

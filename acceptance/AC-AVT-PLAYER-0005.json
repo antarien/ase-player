@@ -1,0 +1,53 @@
+{
+  "id": "AC-AVT-PLAYER-0005",
+  "statement": "PlayerIniSystem legt die zwoelf Tabellen von data/player_catalog.json als 73 Zeilen an: den Koerper der Figur (Masse, Fallgeschwindigkeit, Sohlenrauheit), die Gaenge und Lenkwerte (Gehen, Laufen, Rennen, Absprung, Luftlenkung, Drehrate, Stand- und Geschwindigkeitsschwellen, Augenhoehe), die Plaetze der Gaenge auf der Gangskala, die Spannen der Wanderung eines Hintergrundlaeufers und ihre fest verdrahteten Mischworte, die Grenzen der Betrugsabwehr, die Bewegungsbremse aus dem Kampf, den Rahmen des Spawn-Telegramms samt den Typnummern, das Sitzungsregister, die Randmasse des Gebiets samt den Wassertiefen, die gespeicherten Zustandsnummern und die Kanalnamen: Jede Zeile steht unter dem Namen ihres Platzes und traegt die Zahl oder den Hash ihrer Katalogzeile (jede Zahl innerhalb der Regel ihres Platzes, jeder Protokollwert und jeder Text unveraendert, Gehen unter Laufen unter Rennen, jeder Rahmenabschnitt unmittelbar nach dem vorigen), und ein fehlerhafter Katalog legt keine Zeile an, auch keine halbfertige Tabelle.",
+  "origin": "operator, 2026-12-11: Katalogmodule in vivarium.ase.yaml mit echten JSON-Katalogen, Schemas und C++-Ladern ausstatten und Tabellenwerte nicht fest in Systemen verdrahten; CAUSA_ASE_PLAYER (Figur, Eingabe, Lenkung, Gang, Gebiet, Sitzungsregister), PLAN_ASE_VIVARIUM_LANDSCAPE Schritt 3 Punkt 3 (Gehen 1,4, Laufen 3,5, Rennen 6 bis 7 m/s), PLAN_ASE_VIVARIUM_PHASE_07_FIGURE (die Figur als Koerper von ase-physics), ARCH_ASE_CODEGEN_NET 7.6 (ganze Zahlen unter 2^24 im Float), types.hpp von ase-player (PLR_FIG_*, MOVEMENT_DEFAULT_*, PLR_GAIT_POS_*, PLR_ROAM_*, PLR_AC_*, PLR_CMB_*, PLR_SPW_*, PLR_SESS_*, PLR_AREA_*, PLAYER_WATR_*, PLAYER_STATE_*).",
+  "usecase": "usecase:101588 - move player figure over ground",
+  "state": "active",
+  "phase": "red_first",
+  "plan": "PLAN_ASE_VIVARIUM_PHASE_11_TERR (Katalogmodule)",
+  "scenario": "player_class_catalog",
+  "given": "a registry of its own with PlayerIniSystem and the catalog data/player_catalog.json as variant says: 0 the shipped file found through the build anchor, 2 a valid copy with changed gear speeds, area margin, jump impulse and action rate named by the host data root",
+  "when": "PlayerIniSystem starts and runs passes passes",
+  "then": "the world holds the 64 number rows and the 9 text rows of the twelve tables with the numbers and hashes of their catalog rows, every rule sound, so catalog_miss is 0",
+  "params": {
+    "passes": 1,
+    "variant": 0
+  },
+  "ranges": {
+    "passes": [
+      1,
+      8
+    ],
+    "variant": [
+      [
+        0,
+        0
+      ],
+      [
+        2,
+        2
+      ]
+    ]
+  },
+  "counter": {
+    "variant": 1
+  },
+  "measure": {
+    "kind": "percentile",
+    "signal": "catalog_miss",
+    "bound": 0,
+    "from_s": 0,
+    "quantile": 1
+  },
+  "basis": "catalog_miss is, after the start of PlayerIniSystem and passes passes, the number of places where the world differs from the catalog the loader was handed: per number row laid 1 when its number does not hold the rule of its place (a mass, fall speed, roughness, gear speed, turn rate, span or rate above 0 up to its guard, the rush speed from 6 to 7 m/s, the air control, the gear midpoint, the side split and the combat flag inside 0 and 1, the anti-cheat margin from 1 to 4, a count or an offset a whole number inside its bounds, a gait point, a combat factor, a seat bound, a state number and a water depth exactly the protocol value) or when it is not the number of its catalog row; per text row laid 1 when its hash is not the hash of the fixed text of its place or not the one of its catalog row; 1 per row of the file the world does not hold; 1 per table the file lacks or whose row count is not the constant of its table. Across rows the order must hold as well: walk below run below rush, the stand speed below the walk gear, each shortest span below its longest, the spawn frame fields following one another, the two serial type ids differing, the session key holding its prefix and its digits, the rim inside the area margin and the dry depth below the deepest water. Variant 0 is the shipped file, variant 2 a valid copy with the walk speed 1.5 m/s, the run speed 3.8 m/s, the rush speed 6.8 m/s, the jump impulse 5.5 m/s, the area margin 0.4 m and the action rate 25 per second, which only a loader that really reads the file can follow. COUNTER: variant 1 hands the loader a walk speed of -1 m/s: the loader refuses the whole catalog, lays no row, and the 73 missing rows break the measure; a source with the tables wired in would lay the rows anyway and the file fault would still count.",
+  "sources": {
+    "params.passes": "measured: modules/ase-player/src/initialization/player_ini_sys.cpp, the rows are laid at the start behind the file read; one pass after it suffices",
+    "params.variant": "measured: modules/ase-player/tests/test_player_acceptance.cpp CAT_SHIPPED 0 and CAT_RETUNED 2 are the two catalogs the loader must follow; CAT_INVALID_WALK 1 is the counter",
+    "measure.bound": "measured: catalog_miss counts places of difference; 0 is a world that follows its catalog in every place",
+    "measure.from_s": "measured: one start with its passes, one sample",
+    "ranges.passes": "measured: the rows are laid at the start, 1 up to 8 passes leave them as they are",
+    "ranges.variant": "measured: only the two valid catalogs may be drawn; every faulty variant is a probe of the test program and of the counter",
+    "counter.variant": "measured: modules/ase-player/tests/test_player_acceptance.cpp CAT_VARIANTS, variant 1 sets the walk speed to -1 m/s"
+  }
+}

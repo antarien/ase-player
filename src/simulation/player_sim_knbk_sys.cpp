@@ -3,6 +3,8 @@
  *
  * @file        player_sim_knbk_sys.cpp
  * @brief       PlayerSimKnbkSystem - moves a knocked back player figure by the displacement of the combat star
+ * @description Calc system: adds the knockback displacement PlayerCtrlCmbSystem lays on
+ *              PlayerInpCmbKnbkComponent to the position of the figure. No Hub access here.
  *
  * @module      ase-player
  * @layer       3 (Modules)
@@ -12,8 +14,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-06
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -21,7 +23,7 @@
  *
  * CAUSAL CHAIN (bridged knockback → realised displacement of the figure)
  *
- *   [PlayerInpCmbKnbkComponent — laid by PlayerCmbSynSystem while a knockback runs]
+ *   [PlayerInpCmbKnbkComponent — laid by PlayerCtrlCmbSystem while a knockback runs]
  *          │
  *          ▼
  *   ┌──────────────────────────────────────────────────────────┐

@@ -8,7 +8,7 @@
  * @description Bridge component: PlayerSyncTlptSystem writes the backend lever here, the calc
  *              system PlayerSimTlptSystem reads it (SYN Pattern). Phase 13, register D0703: the
  *              teleport lever moves the POSITION of a real ase-player entity each tick without any
- *              velocity, so the teleport authority of PlayerAccMovSystem (PLR_AC_TELEPORT_STEP) is
+ *              velocity, so the teleport authority of PlayerAccMovSystem (catalog rush_mps * speed_margin) is
  *              exercised on its own — the speed lever PLR_CHEAT_SPEED proves only the speed
  *              authority. Its own component and not a field beside the speed state: one lever, one
  *              consumer (the cut follows the consumption).
@@ -23,8 +23,8 @@
  * @parity      shared
  * @usecase     usecase:101588 - move player figure over ground
  * @created     2026-10-03
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-13
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -81,7 +81,7 @@ namespace ase::player {
  * PlayerWalkRplcTag, so ase-physics takes the new place. 0 = the lever was cleared, no jump.
  */
 struct PlayerInpTlptComponent {
-    float jump_m = 0.0f;  // Per-tick position jump (m); above PLR_AC_TELEPORT_STEP it is a teleport
+    float jump_m = 0.0f;  // Per-tick position jump (m); above the catalog bound rush_mps * speed_margin it is a teleport
 };
 
 }  // namespace ase::player

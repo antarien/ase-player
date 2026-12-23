@@ -13,8 +13,8 @@
  * @category    hub
  * @schedule    Reception
  * @created     2026-11-13
- * @modified    2026-11-13
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-20
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -41,7 +41,10 @@
  *   │    → destroys its answered requests         │
  *   └─────────────────────────────────────────────┘
  *          │
- *          │ the same request the network reception files
+ *          │ the same request the network reception files, its seat on PlayerReqSlotComponent
+ *          ▼
+ *   PlayerSpwnIdnSystem (Reception) writes the player id: seat prefix of the catalog + seat
+ *          │
  *          ▼
  *   PlayerLifeSpwnSystem (Dynamics) creates the figure, PlayerHubSpndSystem files HUB_PLR_SPND
  *
@@ -51,7 +54,8 @@
  * PlayerReqSpwnComponent, so the figure is created, checked for a double and marked by one system.
  *
  * THE SEAT IS THE IDENTITY. The host names its player by a seat number; the player_id is
- * PLR_HUB_SPWN_SEAT_PREFIX followed by the seat in decimal. PlayerLifeSpwnSystem refuses an identity
+ * the catalog text wire_names.seat_prefix followed by the seat in decimal, built by PlayerSpwnIdnSystem from
+ * the seat this system files beside the request. PlayerLifeSpwnSystem refuses an identity
  * that already stands, so a host that asks twice gets one figure.
  *
  * WHO FILES THE REQUEST REMOVES IT. PlayerLifeSpwnSystem answers a request with
@@ -166,12 +170,18 @@
 #include <ase/player/components/request/player_req_spwn_comp.hpp>
 #include <ase/player/components/request/player_req_spwn_res_comp.hpp>
 #include <ase/player/components/tag/player_spwn_hub_tag.hpp>
+// The start of a host player id from the catalog on the manager (PlayerCtlgFrmSynSystem)
+#include <ase/player/components/input/player_inp_ctlg_idnt_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
+// The characters of the catalog text under its hash (flyweight in registry.ctx())
+#include <ase/player/resource/player_ctlg_idx_resource_manager.hpp>
 #include <ase/player/types.hpp>
 // Hub for the row API
 #include <ase/hub/api.hpp>
+// The lane journal: answered requests destroyed, new requests created and laid at the level end (ARCH_ASE_SCHEDULE 6.1a)
+#include <ase/ecs/journal.hpp>
 // Sentinels and text
 #include <ase/types/types.hpp>
-#include <ase/utils/strops.hpp>
 // Logging
 #include <ase/log/log.hpp>
 
@@ -202,29 +212,31 @@ void PlayerHubSpwnSystem::on_start(ecs::Registry& /*registry*/) {
 
 void PlayerHubSpwnSystem::tick(ecs::Registry& registry, float dt) {
     (void)dt;
+    auto journal = ecs::journal(registry);
 
     /**
-     * STEP 1: The requests of the previous pass that carry their answer go - this system filed them,
-     * and their answer has no reader beyond PlayerLifeSpwnSystem. Iterator pattern: the iterator steps
-     * on before the entity it stands on is destroyed.
+     * STEP 1: The requests of the previous pass that carry their answer go at the level end - this system filed
+     * them, and their answer has no reader beyond PlayerLifeSpwnSystem.
      */
-    auto answered = registry.view<PlayerReqSpwnResComponent, PlayerSpwnHubTag>();
-    auto answered_it = answered.begin();
-    const auto answered_end = answered.end();
-    while (answered_it != answered_end) {
-        const ecs::Entity request = *answered_it;
-        ++answered_it;
-        const auto& result = answered.get<PlayerReqSpwnResComponent>(request);
+    for (auto [request, result] : registry.view<PlayerReqSpwnResComponent, PlayerSpwnHubTag>().each()) {
         log::debug("[PlayerHubSpwnSystem] host entry answered: figure {} (created {})",
                    static_cast<uint32_t>(result.spawned_entity), result.success);
-        registry.destroy(request);
+        journal.destroy(request);
     }
 
     /**
      * STEP 2: Every spawn row of the host - read checked, filed as a request, released whatever its
-     * outcome
+     * outcome. The player id is built by PlayerSpwnIdnSystem from the catalog row wire_names.seat_prefix
+     * (PlayerCtlgFrmSynSystem, on the manager) and the seat filed here; while that row or the catalog
+     * index is missing no host row is taken in this pass and the rows wait. A request whose place the journal
+     * refuses leaves its row on the star, untouched, for the first pass with a place (ARCH_ASE_HUB section 2a).
      */
-    auto take = [&registry](ecs::Entity row) {
+    auto managers = registry.view<PlayerMgrTag, PlayerInpCtlgIdntComponent>();
+    if (managers.begin() == managers.end() || registry.ctx().find<PlayerCtlgIdxResourceManager>() == nullptr) {
+        return;
+    }
+    uint32_t unlaid = 0u;
+    auto take = [&registry, &journal, &unlaid](ecs::Entity row) {
         const uint32_t row_id = static_cast<uint32_t>(row);
         uint32_t seat = ase::types::InvalidEntityId;
         float x = 0.0f;
@@ -243,31 +255,39 @@ void PlayerHubSpwnSystem::tick(ecs::Registry& registry, float dt) {
             return;
         }
 
-        const ecs::Entity request_entity = registry.create();
-        auto& request = registry.emplace<PlayerReqSpwnComponent>(request_entity);
-        const auto id_size = static_cast<uint32_t>(sizeof(request.player_id));
-        utils::str_copy(request.player_id, id_size, PLR_HUB_SPWN_SEAT_PREFIX);
-        utils::str_append_u64(request.player_id, id_size, static_cast<uint64_t>(seat));
+        const ecs::Entity request_entity = journal.create();
+        if (request_entity == ecs::NullEntity) {
+            ++unlaid;
+            return;
+        }
+        PlayerReqSpwnComponent request{};
         request.x = x;
         request.z = z;
-        registry.emplace<PlayerSpwnHubTag>(request_entity);
+        journal.emplace(request_entity, request);
+        journal.emplace<PlayerSpwnHubTag>(request_entity);
 
         // The seat rides beside the request as a number: PlayerHubSlotPubSystem puts it on the figure the
         // answer names and files it as PLR_SEAT, the identity of the figure's last state (D2467).
-        registry.emplace<PlayerReqSlotComponent>(request_entity).seat = seat;
+        PlayerReqSlotComponent slot{};
+        slot.seat = seat;
+        journal.emplace(request_entity, slot);
 
         // The character the host named for the figure. A row without the field names none, and the
         // request then carries no character row; PlayerHubChrPubSystem reads only requests with one.
         uint32_t character_hash = 0u;
         if (hub::try_get_u32(registry, row_id, "HUB_PLR_SPWN_CHAR"_hs, character_hash)) {
-            registry.emplace<PlayerReqChrComponent>(request_entity).character_hash = character_hash;
+            PlayerReqChrComponent character{};
+            character.character_hash = character_hash;
+            journal.emplace(request_entity, character);
         }
 
-        log::info("[PlayerHubSpwnSystem] host spawn request filed (player_id={} x={} z={})",
-                  request.player_id, request.x, request.z);
+        log::info("[PlayerHubSpwnSystem] host spawn request filed (seat={} x={} z={})", seat, request.x, request.z);
         hub::row_release(registry, row);
     };
-    hub::row_each(registry, "HUB_PLR_SPWN_REQ"_hs, "HUB_PLR_SPWN"_hs, take);
+    hub::mark_each(registry, "HUB_PLR_SPWN"_hs, take);
+    if (unlaid > 0u) {
+        log::warn(log::WRN::CAT::CAPACITY_REACHED, "PlayerHubSpwnSystem", "laid places", static_cast<float>(unlaid));
+    }
 }
 
 void PlayerHubSpwnSystem::on_stop(ecs::Registry& /*registry*/) {

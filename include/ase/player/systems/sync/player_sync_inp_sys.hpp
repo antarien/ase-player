@@ -15,8 +15,8 @@
  * @usecase     usecase:101554 - receive player input
  * @actor       Player Input Warden (PLAYINPWAR)
  * @created     2026-01-22
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-10
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -59,7 +59,7 @@ namespace ase::player {
  * Corrected 2026-08-20: this line said Synchronization (31); player_module.hpp registers the
  * system in Integration (12). The ORDERING half stays true - it does run before the
  * calculations - but from an early tier rather than a late one. Only the registration decides.
- * @reads    Hub values: PLR_INP_FWD, PLR_INP_STR, PLR_INP_SPRINT, PLR_INP_JUMP, PLR_CAM_YAW, PLR_CAM_ORB
+ * @reads    Hub values: PLR_INP_FWD, PLR_INP_STR, PLR_INP_SPRINT, PLR_INP_RUSH, PLR_INP_JUMP, PLR_CAM_YAW, PLR_CAM_ORB
  * @writes   PlayerInpExtComponent, PlayerInpCamComponent
  */
 class PlayerSyncInpSystem : public ecs::System {

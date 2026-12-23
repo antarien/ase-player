@@ -14,13 +14,19 @@
  *              (PlayerInpAreaComponent) is measured from the plate centre and the plate level, the frame
  *              ase-physics lays for the plate. A figure on no plate is measured from the corner of its chunk at
  *              level 0, and the frame is laid again once the figure walked more than
- *              PLR_WALK_FRAME_REACH_CHUNKS chunks from it, so the place stays a small float.
+ *              the catalog row area_and_water.frame_reach_chunks chunks from it, so the place stays a small float.
  *
  *              A NEW FRAME IS A NEW PLACEMENT. Laying a frame raises the placement count; ase-physics lays the body
  *              at the filed place again, and PlayerSimStndSystem takes no answer to an older count. Teleport,
  *              knockback and migration mark PlayerWalkRplcTag for the same reason. The rim does not: the glass of
  *              ase-physics holds the walking body at the border, and a new placement there would lay it at rest
  *              outside the box every frame (B0821).
+ *
+ *              JUMP AND BODY ARE SETTLED HERE. With the catalog rows of figure_body on the manager
+ *              (PlayerInpCtlgBodyComponent) every walking figure gets the jump impulse of this pass
+ *              (PlayerBufWalkJumpComponent: jump_impulse after PlayerJumpReqTag, 0 otherwise) and a placed figure
+ *              its body (PlayerBufBodyComponent); both tags are cleared then. Without the rows no figure jumps and
+ *              the tags wait.
  *
  * @module      ase-player
  * @layer       3 (Modules)
@@ -31,8 +37,8 @@
  * @schedule    Dynamics
  * @parity      server_only
  * @created     2026-11-14
- * @modified    2026-11-23
- * @version     00.01.48.00098 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.48.00099 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -64,9 +70,10 @@ namespace ase::player {
  *           rim have set place and velocity of this frame.
  * @reads    PlayerMgrTag, PlayerInpChnkCnstComponent (the chunk edge), PlayerInpAreaComponent,
  *           PlayerStaPosComponent, PlayerStaVelComponent, PlayerStaVelWishComponent (the filed wish),
- *           PlayerStaPhysComponent, PlayerWalkRplcTag
+ *           PlayerStaPhysComponent, PlayerWalkRplcTag, PlayerInpCtlgBodyComponent (manager), PlayerJumpReqTag
  * @writes   PlayerStaFrmComponent, PlayerStaPlcmComponent, PlayerWalkRplcTag (laid and cleared),
- *           PlayerBufWalkComponent, PlayerBufWalkFrmComponent
+ *           PlayerBufWalkComponent, PlayerBufWalkFrmComponent, PlayerBufWalkJumpComponent, PlayerBufBodyComponent;
+ *           PlayerBodyReqTag (laid, cleared once the body is laid), PlayerJumpReqTag (cleared)
  */
 class PlayerSimWalkSystem : public ecs::System {
 public:

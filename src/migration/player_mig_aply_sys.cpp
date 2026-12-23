@@ -12,8 +12,8 @@
  * @usecase     usecase:100692 - migrate figure between regions
  * @actor       Border Passage Warden (BORDPASWAR)
  * @created     2026-10-14
- * @modified    2026-11-23
- * @version     00.01.48.00098 [feat]
+ * @modified    2026-12-20
+ * @version     00.01.48.00099 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -42,7 +42,7 @@
  *   │      (instantiate or in-place update, OWN types)          │
  *   │    - PlayerWalkRplcTag (the body is laid again)           │
  *   │    - PlayerReqDespComponent (module-own despawn request)  │
- *   │    - destroys the bridge entities after the walks         │
+ *   │    - destroys the bridge entities it answered             │
  *   └───────────────────────────────────────────────────────────┘
  *          │
  *          ▼
@@ -56,10 +56,18 @@
  * position row and publishes PLR_CHK_X/Z on the star - a second chunk formula here would be a
  * second place for the same derivation.
  *
- * EVERY BRIDGE FALLS. A refused delivery (wrong length, wrong schema, duplicate) is destroyed like
- * an applied one: half an image cannot be told from a whole one, and a bridge that stayed would
- * be applied again on the next tick. The one wait is the chunk edge: without it no delivery is
- * placed and no bridge falls, so the deliveries are applied in the first tick the edge stands.
+ * EVERY ANSWERED BRIDGE FALLS. A refused delivery (wrong length, wrong schema, duplicate) is destroyed like an applied
+ * one: half an image cannot be told from a whole one, and a bridge that stayed would be applied again on the next
+ * tick. A bridge stays only where it is not answered yet: without the chunk edge no delivery is placed; a figure or a
+ * despawn request whose place the journal refuses waits with its bridge for the first pass with a place (ARCH_ASE_HUB
+ * section 2a); a second delivery of a figure laid in this pass waits for the pass that sees the figure and is judged
+ * there against its epoch.
+ *
+ * THROUGH THE LANE JOURNAL (ARCH_ASE_SCHEDULE 6.1a)
+ *
+ * A new figure, its rows and its marks, the walk-replace mark, a missing wish row, the despawn request of an echo and
+ * the destroy of every answered bridge are journal entries, applied at the end of the level. The rows of a new figure
+ * are built by value and laid whole; the rows of a held figure are updated in place.
  *
  * HUB Pattern (ARCH_ASE_HUB_API v2.0)
  *
@@ -190,6 +198,9 @@
 #include <ase/math/math.hpp>
 // Logging
 #include <ase/log/log.hpp>
+// The lane journal: figures and despawn requests created, rows laid and answered bridges destroyed at the level end
+// (ARCH_ASE_SCHEDULE 6.1a)
+#include <ase/ecs/journal.hpp>
 
 #include <cstdint>
 #include <cstring>
@@ -260,6 +271,8 @@ void PlayerMigAplySystem::tick(ecs::Registry& registry, float /*dt*/) {
     if (!edge_loaded) {
         return;
     }
+    auto journal = ecs::journal(registry);
+    uint32_t unlaid = 0u;
 
     /**
      * PRE-PASS - O(1) index player_ref → figure, once per tick for all bridges of this tick.
@@ -270,10 +283,12 @@ void PlayerMigAplySystem::tick(ecs::Registry& registry, float /*dt*/) {
             plr_by_ref[epch.player_ref] = plr_ent;
         }
     }
+    // The figures this pass lays through the journal: they stand only at the level end
+    containers::HashMap<uint32_t, ecs::Entity> laid_by_ref;
 
     /**
      * PASS A - deliveries: epoch-idempotent instantiate or in-place update. A refused delivery
-     * is reported; its bridge falls with the others after the walks.
+     * is reported and its bridge falls; an answered one falls with it.
      */
     for (auto [dlv_ent, dlvr] : dlvr_view.each()) {
         if (dlvr.snap_len != types::PLAYER_SNAP_SZ) {
@@ -281,6 +296,7 @@ void PlayerMigAplySystem::tick(ecs::Registry& registry, float /*dt*/) {
             log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerMigAplySystem",
                       static_cast<uint32_t>(dlv_ent), "snap_len",
                       static_cast<float>(dlvr.snap_len));
+            journal.destroy(dlv_ent);
             continue;
         }
 
@@ -302,6 +318,15 @@ void PlayerMigAplySystem::tick(ecs::Registry& registry, float /*dt*/) {
             log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerMigAplySystem",
                       static_cast<uint32_t>(dlv_ent), "snap_schema",
                       static_cast<float>(schema));
+            journal.destroy(dlv_ent);
+            continue;
+        }
+
+        // A second delivery of a figure this pass laid waits with its bridge for the pass that sees the figure,
+        // where its epoch is judged against the held one.
+        if (laid_by_ref.find(player_ref) != laid_by_ref.end()) {
+            log::debug("[PlayerMigAply] second delivery for player_ref={} in the pass that lays the figure - kept",
+                       player_ref);
             continue;
         }
 
@@ -317,64 +342,89 @@ void PlayerMigAplySystem::tick(ecs::Registry& registry, float /*dt*/) {
             if (held.player_epoch >= snap_epoch) {
                 log::info("[PlayerMigAply] duplicate/late migrate for player_ref={} (epoch {} <= held {}) - dropped",
                           player_ref, snap_epoch, held.player_epoch);
+                journal.destroy(dlv_ent);
                 continue;
             }
         }
 
         if (!plr_found) {
-            plr_ent = registry.create();
-            registry.emplace<PlayerStaEpchComponent>(plr_ent);
-            registry.emplace<PlayerStaPosComponent>(plr_ent);
-            registry.emplace<PlayerStaYawComponent>(plr_ent);
-            registry.emplace<PlayerStaVelComponent>(plr_ent);
-            registry.emplace<PlayerStaStsComponent>(plr_ent);
-            // Created, NOT filled: PlayerStaChnkSystem derives the chunk row from the position
-            // row and is the ONE place of that derivation.
-            registry.emplace<PlayerStaChkComponent>(plr_ent);
-            // The embodiment, the same marker as at spawn. PlayerHubSpndSystem carries it into the
-            // star as the row HUB_PLR_SPND, over which camera, bdi, geoid and world enumerate the
-            // figures; a migrated figure without the marker would be invisible to all of them.
-            registry.emplace<PlayerSpndTag>(plr_ent);
-            // The new figure goes into the tick index, so a second delivery of the same player in
-            // the SAME tick runs as an update instead of creating a double entity.
-            plr_by_ref[player_ref] = plr_ent;
+            plr_ent = journal.create();
+            if (plr_ent == ecs::NullEntity) {
+                ++unlaid;
+                continue;
+            }
+            laid_by_ref[player_ref] = plr_ent;
         }
 
-        auto& epch = registry.get<PlayerStaEpchComponent>(plr_ent);
-        epch.player_ref = player_ref;
-        epch.player_epoch = snap_epoch;
+        /**
+         * THE ROWS: a held figure's rows are updated in place; a new figure's rows are built by value here and laid
+         * whole through the journal below. One code path fills both.
+         */
+        PlayerStaEpchComponent epch_new{};
+        PlayerStaPosComponent pos_new{};
+        PlayerStaYawComponent yaw_new{};
+        PlayerStaVelComponent vel_new{};
+        PlayerStaStsComponent sts_new{};
+        auto* epch = plr_found ? &registry.get<PlayerStaEpchComponent>(plr_ent) : &epch_new;
+        auto* pos = plr_found ? &registry.get<PlayerStaPosComponent>(plr_ent) : &pos_new;
+        auto* yaw_row = plr_found ? &registry.get<PlayerStaYawComponent>(plr_ent) : &yaw_new;
+        auto* vel = plr_found ? &registry.get<PlayerStaVelComponent>(plr_ent) : &vel_new;
+        auto* sts = plr_found ? &registry.get<PlayerStaStsComponent>(plr_ent) : &sts_new;
+
+        epch->player_ref = player_ref;
+        epch->player_epoch = snap_epoch;
         /**
          * CHUNK-RELATIVE: the frozen PlayerSnap carries world metres (f32); the figure keeps the
          * exact chunk address plus local metres - floor and remainder as at spawn
          * (player_life_spwn_sys.cpp), on the chunk edge of the terrain protocol.
          */
-        auto& pos = registry.get<PlayerStaPosComponent>(plr_ent);
-        pos.chunk_x = static_cast<int32_t>(math::floor(x / chunk_size));
-        pos.chunk_z = static_cast<int32_t>(math::floor(z / chunk_size));
-        pos.local_x = x - static_cast<float>(pos.chunk_x) * chunk_size;
-        pos.local_z = z - static_cast<float>(pos.chunk_z) * chunk_size;
-        pos.y = y;
+        pos->chunk_x = static_cast<int32_t>(math::floor(x / chunk_size));
+        pos->chunk_z = static_cast<int32_t>(math::floor(z / chunk_size));
+        pos->local_x = x - static_cast<float>(pos->chunk_x) * chunk_size;
+        pos->local_z = z - static_cast<float>(pos->chunk_z) * chunk_size;
+        pos->y = y;
+        yaw_row->yaw = yaw;
+        vel->vx = vx;
+        vel->vy = vy;
+        vel->vz = vz;
+        sts->sts = static_cast<uint8_t>(status);
+
+        // The figure keeps walking the way it walked: the delivered horizontal speed is also the wish filed to
+        // ase-physics until PlayerCtrlMovSystem writes the next one from the input (B0818). A figure without a wish
+        // row gets one laid.
+        auto* wish_row = plr_found ? registry.try_get<PlayerStaVelWishComponent>(plr_ent) : nullptr;
+        PlayerStaVelWishComponent wish_new{};
+        auto* wish = wish_row != nullptr ? wish_row : &wish_new;
+        wish->vx = vx;
+        wish->vz = vz;
+        if (wish_row == nullptr) {
+            journal.emplace(plr_ent, wish_new);
+        }
+
+        if (!plr_found) {
+            journal.emplace(plr_ent, epch_new);
+            journal.emplace(plr_ent, pos_new);
+            journal.emplace(plr_ent, yaw_new);
+            journal.emplace(plr_ent, vel_new);
+            journal.emplace(plr_ent, sts_new);
+            // Created, NOT filled: PlayerStaChnkSystem derives the chunk row from the position
+            // row and is the ONE place of that derivation.
+            journal.emplace<PlayerStaChkComponent>(plr_ent);
+            // The embodiment, the same marker as at spawn. PlayerHubSpndSystem carries it into the
+            // star as the row HUB_PLR_SPND, over which camera, bdi, geoid and world enumerate the
+            // figures; a migrated figure without the marker would be invisible to all of them.
+            journal.emplace<PlayerSpndTag>(plr_ent);
+        }
         // The delivered place is a placement: PlayerSimWalkSystem lays the walking body of ase-physics
         // again at it with a new placement count, so the old body state of an in-place update is dropped.
-        registry.emplace_or_replace<PlayerWalkRplcTag>(plr_ent);
-        auto& yaw_row = registry.get<PlayerStaYawComponent>(plr_ent);
-        yaw_row.yaw = yaw;
-        auto& vel = registry.get<PlayerStaVelComponent>(plr_ent);
-        vel.vx = vx;
-        vel.vy = vy;
-        vel.vz = vz;
-        // The figure keeps walking the way it walked: the delivered horizontal speed is also the wish filed to
-        // ase-physics until PlayerCtrlMovSystem writes the next one from the input (B0818).
-        auto& wish = registry.get_or_emplace<PlayerStaVelWishComponent>(plr_ent);
-        wish.vx = vx;
-        wish.vz = vz;
-        auto& sts = registry.get<PlayerStaStsComponent>(plr_ent);
-        sts.sts = static_cast<uint8_t>(status);
+        journal.emplace<PlayerWalkRplcTag>(plr_ent);
+
         // The UUID string identity is seeded by the Replica authority (Mongo `players`), never
         // reconstructed from the FNV hash - migration moves compute, not authority.
         log::info("[PlayerMigAply] player instantiated from delivery: player_ref={} epoch={} chunk=({},{}) dst_region={} ({})",
-                  player_ref, snap_epoch, pos.chunk_x, pos.chunk_z, dlvr.dst_region,
+                  player_ref, snap_epoch, pos->chunk_x, pos->chunk_z, dlvr.dst_region,
                   plr_found ? "updated in place" : "fresh entity");
+        journal.destroy(dlv_ent);
     }
 
     /**
@@ -383,12 +433,12 @@ void PlayerMigAplySystem::tick(ecs::Registry& registry, float /*dt*/) {
      * identity text → own despawn request.
      */
     for (auto [ack_ent, ack] : ack_view.each()) {
-        (void)ack_ent;
         auto ack_hit = plr_by_ref.find(ack.player_ref);
         if (ack_hit == plr_by_ref.end() || !registry.valid(ack_hit->second)) {
             // NOT_FOUND: the echo names a figure this tier does not (or no longer) run
             log::error(log::ERR::CAT::INVALID_ENTITY, "PlayerMigAplySystem",
                        ack.player_ref, "MIG_ACK_PLAYER_REF");
+            journal.destroy(ack_ent);
             continue;
         }
         /**
@@ -403,6 +453,7 @@ void PlayerMigAplySystem::tick(ecs::Registry& registry, float /*dt*/) {
         if (ack.ack_epoch != held.player_epoch) {
             log::info("[PlayerMigAply] stale migrate ack for player_ref={} (epoch {} != held {}) - source copy kept",
                       ack.player_ref, ack.ack_epoch, held.player_epoch);
+            journal.destroy(ack_ent);
             continue;
         }
         const auto* src_id = registry.try_get<PlayerStaIdntComponent>(ack_hit->second);
@@ -411,21 +462,25 @@ void PlayerMigAplySystem::tick(ecs::Registry& registry, float /*dt*/) {
             // tier that holds the text - here there is nothing to despawn.
             log::error(log::ERR::CAT::COMPONENT_MISSING, "PlayerMigAplySystem",
                        ack.player_ref, "MIG_ACK_IDNT_ROW");
+            journal.destroy(ack_ent);
             continue;
         }
-        auto desp_ent = registry.create();
-        auto& desp = registry.emplace<PlayerReqDespComponent>(desp_ent);
+        const auto desp_ent = journal.create();
+        if (desp_ent == ecs::NullEntity) {
+            ++unlaid;
+            continue;
+        }
+        PlayerReqDespComponent desp{};
         std::memcpy(desp.player_id, src_id->player_id, sizeof(desp.player_id));
+        journal.emplace(desp_ent, desp);
         log::info("[PlayerMigAply] migrate ack for player_ref={} epoch={} - source copy despawn requested",
                   ack.player_ref, ack.ack_epoch);
+        journal.destroy(ack_ent);
     }
 
-    /**
-     * BRIDGES FALL - after the walks, as one batch outside every iteration
-     * (WRFL_ASE_DEFERRED_DELETION). This system is their only reader.
-     */
-    registry.destroy(dlvr_view.begin(), dlvr_view.end());
-    registry.destroy(ack_view.begin(), ack_view.end());
+    if (unlaid > 0u) {
+        log::warn(log::WRN::CAT::CAPACITY_REACHED, "PlayerMigAplySystem", "laid places", static_cast<float>(unlaid));
+    }
 }
 
 void PlayerMigAplySystem::on_stop(ecs::Registry& registry) {

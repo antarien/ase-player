@@ -18,8 +18,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-13
- * @modified    2026-11-13
- * @version     00.00.00.00000 [seed]
+ * @modified    2026-12-13
+ * @version     00.00.00.00001 [seed]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -70,7 +70,7 @@ namespace ase::player {
 /**
  * @brief PlayerGaitRunTag - die Figur laeuft
  *
- * State: das waagerechte Tempo liegt ueber PLAYER_GAIT_WALK_SPEED_MAX
+ * State: the horizontal speed lies above the walk bound (walk_mps + gear_midpoint * (run_mps - walk_mps) of the catalog)
  * Filter: der Lauf-Clip, die Gangzaehler von PlayerLogObsvSystem
  * Added: PlayerStaGaitSystem, aus der View, die diesen Marker ausschliesst, sobald das Tempo ins Laufen steigt
  * Removed: PlayerStaGaitSystem, sobald das Tempo ins Gehen faellt oder ruht

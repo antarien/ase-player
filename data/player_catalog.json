@@ -1,0 +1,464 @@
+{
+  "$schema": "./player_catalog.schema.json",
+  "_provenance": {
+    "usecase": "usecase:101588 move player figure over ground; usecase:101557 receive a spawn request; usecase:101637 seat a figure; usecase:101612 keep figure in loaded area; usecase:5130 play a character; usecase:101396 assure engine component quality",
+    "design": "CAUSA_ASE_PLAYER (figure, input, steering, gait, area, session index), PLAN_ASE_VIVARIUM_LANDSCAPE step 3 point 3 and Q5 (walking 1.4, running 3.5, rushing 6 to 7 m/s), PLAN_ASE_VIVARIUM_PHASE_07_FIGURE (07.4, 07.7, 07.8, 07.11, 07.13: the figure as a body of ase-physics), CONCEPT_TERRAIN_PLAYER_CHUNKS, ARCH_ASE_ECO_MODULES (ase-player, PLR_ prefix), ARCH_ASE_CODEGEN_NET 7.6 (a float hub value carries whole numbers below 2^24 exactly), DSGN_030, DSGN_021",
+    "sources_values": "every name and number was taken over from modules/ase-player/include/ase/player/types.hpp; the constants there fell once every reader read its row through the row index PlayerCtlgIdxResourceManager, so this file is the one place of each value; the meaning of a row stands in its meaning field",
+    "form": "twelve tables, every row pinned at its place by its key: ten number tables whose numbers vary inside the bound the loader PlayerIniSystem holds each row to (a bound or a fixed protocol value) and two text tables (roam_mix_words, wire_names) whose text is fixed because other modules and the replay of the walkers compile it; the order of the gears, the spans, the frame offsets and the water depths is judged across rows",
+    "design_gaps": "CAUSA_ASE_PLAYER, DSGN_030 and DSGN_021 name no numbers for the figure: speeds and the body come from PLAN_ASE_VIVARIUM_LANDSCAPE and PLAN_ASE_VIVARIUM_PHASE_07_FIGURE, every other number was a compile-time constant of the module without a design value (anti-cheat rates, roam spans, wire offsets, area margins), so the catalog carries those values and nothing beyond them. The comment of CHANNEL_PLR_SPN_HASH and CHANNEL_PLR_STA_HASH calls them FNV-1a, but the numbers are the ASCII words plrs and plrt (FNV-1a of player_spawn is 0x5bc11c80), so they are not rows; the two FNV-1a 64 bit constants of the player index exceed what a number of a catalog carries exactly and stay in the source; the derived limits (the walk bound of the gait, walk_mps + walk_share * (run_mps - walk_mps), which PlayerStaGaitSystem computes, and the speed and teleport bound rush_mps * speed_margin with its square, which PlayerAccMovSystem computes) follow from rows and are no rows. The gear speeds are the human measure of the plan, the setting being a medieval fantasy world carries no modern instrument or vehicle row",
+    "value_check": "checked against the sources outside the module: walk 1.4, run 3.5 and rush 6.5 m/s lie on the plan values (1.4, 3.5, 6 to 7); row figure_body.fall_mps 53.0 and row figure_body.rough_m 0.002 equal CrtWalkFallMps and CrtWalkRoughM of ase-creature; row session_index.slot_max 256 equals TRN_OBS_SES_SLOT_MAX of ase-terrain; the water depths 0 and 10000 equal the range of GIS_HYD_CELL_DEPTH in hub_metrics.json; row spawn_wire.seat_limit 16777216 lies one above the range maximum 16777215 of PLR_SEAT; modules/ase-hub/data/hub_constants.json carries no PLR_ constant. No deviation between the rows and the design found other than the two hash comments named above."
+  },
+  "figure_body": [
+    {
+      "key": "mass_kg",
+      "value": 70,
+      "unit": "kg",
+      "meaning": "mass of an adult figure, what gravity and the current act on"
+    },
+    {
+      "key": "fall_mps",
+      "value": 53,
+      "unit": "m/s",
+      "meaning": "fall speed of a human body in still air, until a body of its own says otherwise"
+    },
+    {
+      "key": "rough_m",
+      "value": 0.002,
+      "unit": "m",
+      "meaning": "roughness of a treaded sole against the ground"
+    }
+  ],
+  "movement_gears": [
+    {
+      "key": "walk_mps",
+      "value": 1.4,
+      "unit": "m/s",
+      "meaning": "walking speed of a person; below the run gear"
+    },
+    {
+      "key": "run_mps",
+      "value": 3.5,
+      "unit": "m/s",
+      "meaning": "jogging speed of a person; above the walk gear, below the rush gear"
+    },
+    {
+      "key": "rush_mps",
+      "value": 6.5,
+      "unit": "m/s",
+      "meaning": "racing speed of a person, its own gear above the run (plan: 6 to 7 m/s)"
+    },
+    {
+      "key": "jump_impulse",
+      "value": 5,
+      "unit": "m/s",
+      "meaning": "take-off speed of a jump"
+    },
+    {
+      "key": "air_control",
+      "value": 0.3,
+      "unit": "share",
+      "meaning": "share of the steering a figure keeps in the air"
+    },
+    {
+      "key": "turn_rate",
+      "value": 10,
+      "unit": "rad/s",
+      "meaning": "rate of the heading turn; also the rate of the slerp of the walk"
+    },
+    {
+      "key": "min_speed",
+      "value": 0.1,
+      "unit": "m/s",
+      "meaning": "speed below which a figure stands; below the walk gear"
+    },
+    {
+      "key": "vel_epsilon",
+      "value": 0.01,
+      "unit": "m/s",
+      "meaning": "velocity below which a component counts as zero"
+    },
+    {
+      "key": "eye_height",
+      "value": 1,
+      "unit": "m",
+      "meaning": "eye height of the figure"
+    }
+  ],
+  "gait_scale": [
+    {
+      "key": "stand",
+      "value": 0,
+      "unit": "point",
+      "meaning": "place of a figure at rest on the gait scale"
+    },
+    {
+      "key": "walk",
+      "value": 1,
+      "unit": "point",
+      "meaning": "place of a figure at the walking gear"
+    },
+    {
+      "key": "run",
+      "value": 2,
+      "unit": "point",
+      "meaning": "place of a figure at the running gear"
+    },
+    {
+      "key": "rush",
+      "value": 3,
+      "unit": "point",
+      "meaning": "place of a figure at the rushing gear"
+    },
+    {
+      "key": "gear_midpoint",
+      "value": 0.5,
+      "unit": "share",
+      "meaning": "share of the way from walk to run speed at which the walk bound of the gait tags lies"
+    }
+  ],
+  "roam_journey": [
+    {
+      "key": "leg_min",
+      "value": 20,
+      "unit": "s",
+      "meaning": "shortest time one heading is held"
+    },
+    {
+      "key": "leg_max",
+      "value": 90,
+      "unit": "s",
+      "meaning": "longest time one heading is held; above the shortest"
+    },
+    {
+      "key": "rest_min",
+      "value": 8,
+      "unit": "s",
+      "meaning": "shortest pause between two legs"
+    },
+    {
+      "key": "rest_max",
+      "value": 40,
+      "unit": "s",
+      "meaning": "longest pause between two legs; above the shortest"
+    },
+    {
+      "key": "turn_min",
+      "value": 0.5236,
+      "unit": "rad",
+      "meaning": "smallest course change at a leg change (30 degrees)"
+    },
+    {
+      "key": "turn_max",
+      "value": 2.618,
+      "unit": "rad",
+      "meaning": "largest course change at a leg change (150 degrees); above the smallest"
+    },
+    {
+      "key": "draw_resolution",
+      "value": 65536,
+      "unit": "count",
+      "meaning": "modulus a mixed word is folded into before it becomes a fraction"
+    },
+    {
+      "key": "side_split",
+      "value": 0.5,
+      "unit": "share",
+      "meaning": "a draw below this turns left, above it right"
+    },
+    {
+      "key": "defer_batch_max",
+      "value": 64,
+      "unit": "count",
+      "meaning": "phase handovers applied per pass"
+    },
+    {
+      "key": "input_still",
+      "value": 0,
+      "unit": "level",
+      "meaning": "reading of an input key that is not engaged"
+    },
+    {
+      "key": "input_engaged",
+      "value": 1,
+      "unit": "level",
+      "meaning": "reading of an input key that is engaged"
+    }
+  ],
+  "roam_mix_words": [
+    {
+      "key": "seed",
+      "text": "0x9E3779B9",
+      "meaning": "golden-ratio odd word, the walk seed"
+    },
+    {
+      "key": "mix_leg",
+      "text": "0x85EBCA6B",
+      "meaning": "mixer of the leg-length axis"
+    },
+    {
+      "key": "mix_rest",
+      "text": "0xC2B2AE35",
+      "meaning": "mixer of the rest-length axis"
+    },
+    {
+      "key": "mix_turn",
+      "text": "0x27D4EB2F",
+      "meaning": "mixer of the course-change axis"
+    },
+    {
+      "key": "mix_side",
+      "text": "0x165667B1",
+      "meaning": "mixer of the turn-direction axis"
+    }
+  ],
+  "anticheat": [
+    {
+      "key": "speed_margin",
+      "value": 1.5,
+      "unit": "factor",
+      "meaning": "tolerance factor over the rush speed (slopes, knockback, latency); never below 1"
+    },
+    {
+      "key": "max_action_rate",
+      "value": 20,
+      "unit": "1/s",
+      "meaning": "most player actions per second a human hand can make"
+    },
+    {
+      "key": "max_combat_rate",
+      "value": 10,
+      "unit": "1/s",
+      "meaning": "most combat events per second a player can cause"
+    },
+    {
+      "key": "max_message_rate",
+      "value": 5,
+      "unit": "1/s",
+      "meaning": "most chat messages per second a human can type"
+    },
+    {
+      "key": "max_transaction_rate",
+      "value": 8,
+      "unit": "1/s",
+      "meaning": "most economy transactions per second a player makes"
+    },
+    {
+      "key": "max_inventory_rate",
+      "value": 15,
+      "unit": "1/s",
+      "meaning": "most inventory modifications per second a player makes"
+    }
+  ],
+  "combat_restriction": [
+    {
+      "key": "flag_set_min",
+      "value": 0.5,
+      "unit": "level",
+      "meaning": "a combat star flag at or above this counts as set"
+    },
+    {
+      "key": "scale_full",
+      "value": 1,
+      "unit": "factor",
+      "meaning": "speed factor of a figure without restriction"
+    },
+    {
+      "key": "scale_held",
+      "value": 0,
+      "unit": "factor",
+      "meaning": "speed factor of a figure a running stun holds in place"
+    },
+    {
+      "key": "stun_none",
+      "value": 0,
+      "unit": "s",
+      "meaning": "stun seconds of a figure no stun holds"
+    }
+  ],
+  "spawn_wire": [
+    {
+      "key": "frame_size",
+      "value": 77,
+      "unit": "bytes",
+      "meaning": "size of the spawn frame: type, player id, x, z, speed"
+    },
+    {
+      "key": "player_id_off",
+      "value": 1,
+      "unit": "bytes",
+      "meaning": "offset of the player id, right after the type byte"
+    },
+    {
+      "key": "player_id_len",
+      "value": 64,
+      "unit": "bytes",
+      "meaning": "length of the fixed player id field"
+    },
+    {
+      "key": "x_off",
+      "value": 65,
+      "unit": "bytes",
+      "meaning": "offset of the spawn x, right after the player id"
+    },
+    {
+      "key": "z_off",
+      "value": 69,
+      "unit": "bytes",
+      "meaning": "offset of the spawn z, one float after x"
+    },
+    {
+      "key": "speed_off",
+      "value": 73,
+      "unit": "bytes",
+      "meaning": "offset of the roam speed, one float after z"
+    },
+    {
+      "key": "rcv_batch_max",
+      "value": 32,
+      "unit": "count",
+      "meaning": "most spawn frames drained per tick"
+    },
+    {
+      "key": "speed_none",
+      "value": 0,
+      "unit": "m/s",
+      "meaning": "speed that means no errand, just stand"
+    },
+    {
+      "key": "seat_min",
+      "value": 0,
+      "unit": "seat",
+      "meaning": "lowest seat filed as PLR_SEAT; seat 0 is the host itself"
+    },
+    {
+      "key": "seat_limit",
+      "value": 16777216,
+      "unit": "seat",
+      "meaning": "first seat a float hub value no longer carries exactly (2^24)"
+    },
+    {
+      "key": "serial_typ_spawn",
+      "value": 1,
+      "unit": "id",
+      "meaning": "serial type id of the player spawn; differs from the state id"
+    },
+    {
+      "key": "serial_typ_state",
+      "value": 2,
+      "unit": "id",
+      "meaning": "serial type id of the player state blob; differs from the spawn id"
+    }
+  ],
+  "session_index": [
+    {
+      "key": "slot_max",
+      "value": 256,
+      "unit": "slots",
+      "meaning": "most index slots published; never above what ase-terrain walks per pass (256)"
+    },
+    {
+      "key": "key_max",
+      "value": 32,
+      "unit": "chars",
+      "meaning": "capacity of a built PLR_ACTIVE_<i> key; holds the prefix, ten digits and the end"
+    },
+    {
+      "key": "digit_max",
+      "value": 10,
+      "unit": "digits",
+      "meaning": "decimal digits a 32 bit slot index can carry"
+    }
+  ],
+  "area_and_water": [
+    {
+      "key": "area_edge_m",
+      "value": 0.35,
+      "unit": "m",
+      "meaning": "margin the figure keeps from a border of the loaded raster"
+    },
+    {
+      "key": "area_rim_m",
+      "value": 0.01,
+      "unit": "m",
+      "meaning": "band inside a border in which a figure stands on the rim; narrower than the margin"
+    },
+    {
+      "key": "frame_reach_chunks",
+      "value": 1,
+      "unit": "chunks",
+      "meaning": "chunks an unbound figure walks from its frame corner before the frame is laid again"
+    },
+    {
+      "key": "water_depth_min",
+      "value": 0,
+      "unit": "m",
+      "meaning": "lowest valid GIS_HYD_CELL_DEPTH (hub_metrics.json range)"
+    },
+    {
+      "key": "water_depth_max",
+      "value": 10000,
+      "unit": "m",
+      "meaning": "highest valid GIS_HYD_CELL_DEPTH (hub_metrics.json range)"
+    },
+    {
+      "key": "water_dry",
+      "value": 0,
+      "unit": "m",
+      "meaning": "depth at or below which the cell carries no water; below the highest depth"
+    }
+  ],
+  "state_values": [
+    {
+      "key": "ground",
+      "value": 0,
+      "unit": "state",
+      "meaning": "the figure is on the ground (gait: the PlayerGait tags)"
+    },
+    {
+      "key": "jumping",
+      "value": 3,
+      "unit": "state",
+      "meaning": "the figure is jumping"
+    },
+    {
+      "key": "falling",
+      "value": 4,
+      "unit": "state",
+      "meaning": "the figure is falling"
+    },
+    {
+      "key": "swimming",
+      "value": 5,
+      "unit": "state",
+      "meaning": "the figure is swimming"
+    },
+    {
+      "key": "dead",
+      "value": 6,
+      "unit": "state",
+      "meaning": "the figure is dead"
+    }
+  ],
+  "wire_names": [
+    {
+      "key": "channel_spawn",
+      "text": "player_spawn",
+      "meaning": "broadcast channel of the spawn"
+    },
+    {
+      "key": "channel_state",
+      "text": "player_state",
+      "meaning": "broadcast channel of the state"
+    },
+    {
+      "key": "figure_make",
+      "text": "figure_body",
+      "meaning": "make of the figure body, whose hash ase-physics carries back"
+    },
+    {
+      "key": "seat_prefix",
+      "text": "seat-",
+      "meaning": "player id of a host entry: this prefix, then the seat in decimal"
+    }
+  ]
+}

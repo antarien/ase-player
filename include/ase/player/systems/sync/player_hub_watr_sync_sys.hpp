@@ -23,8 +23,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-14
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -54,7 +54,8 @@ namespace ase::player {
  *
  * @schedule Reception - the depth ase-gis filed in the last tick is taken before PlayerStaStsSystem reads
  *           it in Dynamics.
- * @reads    GIS_HYD_CELL_DEPTH on the figure entity (hub::is_measured, hub::get)
+ * @reads    GIS_HYD_CELL_DEPTH on the figure entity (hub::is_measured, hub::get); its bounds
+ *           GIS_CONST_HYD_CELL_DEPTH_FLOOR_M and GIS_CONST_HYD_CELL_DEPTH_CEIL_M on GLOBAL (ase-gis)
  * @writes   PlayerInpWatrComponent (on the figure; removed when the depth is no longer measured)
  */
 class PlayerHubWatrSyncSystem : public ecs::System {

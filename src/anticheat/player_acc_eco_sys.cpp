@@ -11,9 +11,11 @@
  * @layer       3 (Modules)
  * @category    state/abundance/change
  * @schedule    Dynamics
+ * @usecase     usecase:100207 - emit cheat anomaly
+ * @actor       Cheat Anomaly Warden (CHEAANOWAR)
  * @created     2026-07-19
- * @modified    2026-07-19
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -31,6 +33,7 @@
  *   │  READS:                                                  │
  *   │    → PlayerStaIdntComponent (player identity)               │
  *   │    → PlayerStaEcoComponent (realised transaction rate)   │
+ *   │    → PlayerInpCtlgAccComponent (bound, manager row)      │
  *   │                                                          │
  *   │  WRITES (Hub):                                           │
  *   │    → "ECONOMY_TRANSACTION_*"_hs (1.0 / 0.0)              │
@@ -47,6 +50,9 @@
  *
  * WRITES (to Hub for the Replica forwarder):
  *   "ECONOMY_TRANSACTION_*"_hs → 1.0 when the realised transaction rate exceeds the authority, else 0.0
+ *
+ * THE BOUND is the catalog row anticheat.max_transaction_rate of data/player_catalog.json, laid on
+ * PlayerInpCtlgAccComponent of the manager row by PlayerCtlgAccSynSystem in Ingestion.
  *
  * NOTE: SERVER-ONLY authority — never transpiled to the client (a cheating client must not run the
  * detector). The topic name carries the literal `*` — the contract matches by exact entt::hashed_string
@@ -148,6 +154,8 @@
 // Components from same module ONLY
 #include <ase/player/components/state/player_sta_idnt_comp.hpp>
 #include <ase/player/components/state/player_sta_eco_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_acc_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 // types.hpp for constants
 #include <ase/player/types.hpp>
 // Hub for O(1) API
@@ -181,18 +189,27 @@ void PlayerAccEcoSystem::tick(ecs::Registry& registry, float /*dt*/) {
     /**
      * Per player: compare the realised economy transaction rate against the engine economy authority.
      * Legitimate trade flow is bounded by play pace, so a realised rate above the bound cannot come
-     * from legitimate play — it is a dupe/exploit flow. Flag it on the Hub; the Replica forwards it
-     * as the exact EconomyAuditor contract trigger. hub::set is change-based (broadcast on transition
-     * only), and the warn logs ONLY on the rising edge — the flag ONSET is the event, not each tick
-     * it persists.
+     * from legitimate play — it is an item-multiplication or exploit flow. Flag it on the Hub; the Replica
+     * forwards it as the exact EconomyAuditor contract trigger. hub::set is change-based (broadcast on
+     * transition only), and the warn logs ONLY on the rising edge — the flag ONSET is the event, not each
+     * tick it persists.
      */
+    // The bound: the catalog row anticheat.max_transaction_rate on the manager row (PlayerCtlgAccSynSystem).
+    // Without it no rate can be judged and the flags of the last pass stand; the sync that lays it says the
+    // missing row itself.
+    auto managers = registry.view<PlayerMgrTag, PlayerInpCtlgAccComponent>();
+    if (managers.begin() == managers.end()) {
+        return;
+    }
+    const float bound = managers.get<PlayerInpCtlgAccComponent>(*managers.begin()).transaction_rate;
+
     auto view = registry.view<PlayerStaIdntComponent, PlayerStaEcoComponent>();
 
     for (auto [entity, id, eco] : view.each()) {
         (void)id;  // identity component selects player entities; fields unused here
         uint32_t owner = static_cast<uint32_t>(entity);
 
-        const bool suspicious = eco.transaction_rate > PLR_AC_MAX_TRANSACTION_RATE;
+        const bool suspicious = eco.transaction_rate > bound;
 
         const bool was_suspicious =
             hub::exists(registry, owner, "ECONOMY_TRANSACTION_*"_hs) &&
@@ -201,7 +218,7 @@ void PlayerAccEcoSystem::tick(ecs::Registry& registry, float /*dt*/) {
 
         if (suspicious && !was_suspicious) {
             log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerAccEcoSystem", owner,
-                      "transaction_rate", eco.transaction_rate, 0.0f, PLR_AC_MAX_TRANSACTION_RATE);
+                      "transaction_rate", eco.transaction_rate, 0.0f, bound);
         }
     }
 }

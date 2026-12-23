@@ -9,7 +9,7 @@
  *              GisQryHydHubWrtSystem for every owner on HUB_PLR_SPND) - the water depth of the chunk cell the
  *              figure stands in. PlayerHubWatrSyncSystem fills it in Reception while the depth is measured and
  *              takes it off when the measurement is withdrawn; PlayerStaStsSystem reads it in Dynamics and
- *              lays PlayerStndWatrTag while the depth lies above PLAYER_WATR_DRY_M.
+ *              lays PlayerStndWatrTag while the depth lies above the catalog row area_and_water.water_dry.
  *              inp = input, watr = water
  *
  * @module      ase-player
@@ -20,8 +20,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-14
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.

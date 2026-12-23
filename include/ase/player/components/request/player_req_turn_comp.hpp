@@ -8,7 +8,7 @@
  * @description SERVER-ONLY request on the figure itself (PLAN_ASE_VIVARIUM_PHASE_07_FIGURE 07.7,
  *              fig.turn). PlayerHubTurnSystem lays every turn row HUB_PLR_TURN_REQ of ase-pl-avatar out as
  *              PlayerInpTurnComponent; PlayerCtrlTurnSystem adds each of them onto it, turns
- *              PlayerStaYawComponent by at most MOVEMENT_DEFAULT_TURN_SPEED per second out of it and
+ *              PlayerStaYawComponent by at most the catalog row movement_gears.turn_rate per second out of it and
  *              removes it once nothing is left. Its presence is the request: a figure without it has no
  *              turn open.
  *
@@ -22,8 +22,8 @@
  * @category    communication/request
  * @parity      server_only
  * @created     2026-11-14
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  * @author      Jan Ohlmann (ADG/ASE/AOW)
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.

@@ -8,7 +8,7 @@
  *              PlayerSyncInpSystem. The aim is the course of the velocity the stick asks along the camera
  *              course, the same formula as PlayerCtrlMovSystem STEP 4; heading and aim stand as two
  *              quaternions about the up axis and the heading moves by slerp with the share
- *              1 - e^(-MOVEMENT_DEFAULT_TURN_SPEED * dt): game time alone sets the step, the shorter way
+ *              1 - e^(-turn_rate * dt) (catalog row movement_gears.turn_rate): game time alone sets the step, the shorter way
  *              round is taken and the aim is never passed (register B0943).
  *
  * @module      ase-player
@@ -21,7 +21,7 @@
  * @actor       SS/PC
  * @created     2026-01-22
  * @modified    2026-11-25
- * @version     00.01.43.00093 [refine]
+ * @version     00.01.43.00094 [refine]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -160,6 +160,9 @@
 #include <ase/player/components/input/player_inp_ext_comp.hpp>
 #include <ase/player/components/input/player_inp_cam_comp.hpp>
 #include <ase/player/components/state/player_sta_idnt_comp.hpp>
+// The gears of the catalog on the manager (PlayerCtlgGearSynSystem)
+#include <ase/player/components/input/player_inp_ctlg_gear_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 #include <ase/player/components/state/player_sta_yaw_comp.hpp>
 #include <ase/player/components/tag/player_drty_tag.hpp>
 // types.hpp for constants
@@ -196,9 +199,18 @@ void PlayerCtrlInpSystem::on_start(ecs::Registry& /*registry*/) {
 
 void PlayerCtrlInpSystem::tick(ecs::Registry& registry, float dt) {
     /**
-     * STEP 1: Get turn speed from manager
+     * STEP 1: Get turn speed from manager: the catalog row movement_gears.turn_rate (PlayerCtlgGearSynSystem);
+     * without it no yaw is turned in this pass.
      */
-    float turn_speed = MOVEMENT_DEFAULT_TURN_SPEED;
+    const PlayerInpCtlgGearComponent* gear = nullptr;
+    for (auto [manager, row] : registry.view<PlayerMgrTag, PlayerInpCtlgGearComponent>().each()) {
+        (void)manager;
+        gear = &row;
+    }
+    if (gear == nullptr) {
+        return;
+    }
+    float turn_speed = gear->turn_rate;
 
     /**
      * STEP 2: Process each player entity with input data (SYN Pattern)

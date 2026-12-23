@@ -5,7 +5,7 @@
  *
  * @file        player_sim_knbk_sys.hpp
  * @brief       PlayerSimKnbkSystem - moves a knocked back player figure by the displacement of the combat star
- * @description Calc half of the SYN pair for the knockback: PlayerCmbSynSystem lays the three knockback
+ * @description Calc half of the SYN pair for the knockback: PlayerCtrlCmbSystem lays the three knockback
  *              displacements of the combat star on PlayerInpCmbKnbkComponent while a knockback runs, and
  *              this system adds them to the position of the figure. No Hub access here.
  *
@@ -27,8 +27,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-06
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.

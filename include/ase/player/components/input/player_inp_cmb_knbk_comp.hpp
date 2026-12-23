@@ -5,10 +5,10 @@
  *
  * @file        player_inp_cmb_knbk_comp.hpp
  * @brief       The knockback displacement the combat star lays on a player figure in this frame
- * @description Bridge component: PlayerCmbSynSystem reads the three knockback displacements of the
- *              combat star into this row while a knockback runs; PlayerSimKnbkSystem moves the
- *              position by them and PlayerAccMovSystem subtracts them from the teleport delta
- *              (SYN Pattern).
+ * @description Bridge component: PlayerCtrlCmbSystem lays the three knockback displacements the
+ *              combat star carries (PlayerInpCmbKnbkRawComponent, laid by PlayerCmbSynSystem) into this
+ *              row while the knockback flag is set; PlayerSimKnbkSystem moves the position by them and
+ *              PlayerAccMovSystem subtracts them from the teleport delta (SYN Pattern).
  *
  * cmb = combat, knbk = knockback
  *
@@ -21,8 +21,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-06
- * @modified    2026-11-06
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -31,7 +31,7 @@
  * SYN PATTERN (Hub I/O vs Calculation Separation)
  *
  * This component is the BRIDGE between:
- *   - Sync System (SERVER-ONLY): PlayerCmbSynSystem reads the Hub, writes this Component
+ *   - Calc System (SERVER-ONLY): PlayerCtrlCmbSystem weighs the raw star values, lays this Component
  *   - Calc System: PlayerSimKnbkSystem reads this Component, moves the position
  *
  * Hub Keys read into it:
@@ -80,7 +80,7 @@ namespace ase::player {
 /**
  * @brief Knockback displacement of a player figure in this frame, in metres.
  *
- * Laid every Ingestion pass by PlayerCmbSynSystem while a knockback runs, removed otherwise.
+ * Laid every Dynamics pass by PlayerCtrlCmbSystem while a knockback runs, removed otherwise.
  */
 struct PlayerInpCmbKnbkComponent {
     float disp_x = 0.0f;  // Ground displacement along combat X in this frame, metres (CMB_KBK_DISP_X)

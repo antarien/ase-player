@@ -12,9 +12,10 @@
  *              The place goes once per placement onto the body row HUB_PHYS_REG_BODY_ADD_FIGR with mass, fall speed,
  *              make and roughness, and ase-physics lays the body there as every other body (register A1698).
  *
- *              A JUMP IS ONE IMPULSE. PlayerCtrlMovSystem marks PlayerJumpReqTag when the figure asks to jump;
- *              this system writes MOVEMENT_DEFAULT_JUMP_IMPULSE for exactly that pass and 0 otherwise, and
- *              clears the tag once written.
+ *              A JUMP IS ONE IMPULSE. PlayerSimWalkSystem settles the impulse of every figure for this pass
+ *              (PlayerBufWalkJumpComponent: the catalog impulse for a figure that asked to jump, 0 otherwise);
+ *              this system copies it unchanged. The body of a placed figure comes the same way
+ *              (PlayerBufBodyComponent) and is removed once filed.
  *
  * @module      ase-player
  * @layer       3 (Modules)
@@ -25,8 +26,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-14
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -56,10 +57,11 @@ namespace ase::player {
  *
  * @schedule Dynamics - after PlayerSimWalkSystem filed the step of this frame; ase-physics reads the row in its
  *           next pass.
- * @reads    PlayerBufWalkComponent, PlayerBufWalkFrmComponent, PlayerStaPlcmComponent, PlayerJumpReqTag
+ * @reads    PlayerBufWalkComponent, PlayerBufWalkFrmComponent, PlayerStaPlcmComponent, PlayerBufWalkJumpComponent,
+ *           PlayerBufBodyComponent
  * @writes   row HUB_PHYS_WALK with HUB_PHYS_WALK_OWNER, _ORIGIN_X, _ORIGIN_Z, _VEL_X, _VEL_Z, _JUMP, _SEQ;
  *           row HUB_PHYS_REG_BODY_ADD_FIGR with _OWNER, _X, _Y, _Z, _MASS, _FALL, _MAKE, _ROUGH once per placement
- *           (hub::row_adopt, hub::set_u32, hub::set_f32); PlayerJumpReqTag (cleared)
+ *           (hub::row_adopt, hub::set_u32, hub::set_f32); PlayerBufBodyComponent (removed once filed)
  */
 class PlayerHubWalkSystem : public ecs::System {
 public:

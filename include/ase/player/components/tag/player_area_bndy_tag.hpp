@@ -20,8 +20,8 @@
  * @usecase     usecase:101612 - keep figure in loaded area
  * @actor       Game Areal Plate (AREAL)
  * @created     2026-11-17
- * @modified    2026-11-17
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -69,7 +69,7 @@ namespace ase::player {
  *
  * State: PlayerSimBndySystem set the figure back onto, or holds it on, a chunk border of its loaded raster in this frame
  * Filter: PlayerHubMotnSystem tags HUB_PLR_MOTN_BNDY on figures with it and untags it on the others
- * Added: PlayerSimBndySystem, beyond a border or within PLR_AREA_RIM_M of it
+ * Added: PlayerSimBndySystem, beyond a border or within the catalog row area_and_water.area_rim_m of it
  * Removed: PlayerSimBndySystem, free inside the four borders
  */
 struct PlayerAreaBndyTag {};

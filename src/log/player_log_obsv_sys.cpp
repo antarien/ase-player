@@ -12,7 +12,7 @@
  * @schedule    Observation
  * @created     2026-01-22
  * @modified    2026-12-02
- * @version     00.01.42.00093 [feat]
+ * @version     00.01.42.00094 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -149,6 +149,8 @@
 #include <ase/player/systems/log/player_log_obsv_sys.hpp>
 // Components from same module
 #include <ase/player/components/tag/player_mgr_tag.hpp>
+// The state rows of the catalog on the manager (PlayerCtlgBodySynSystem)
+#include <ase/player/components/input/player_inp_ctlg_sts_comp.hpp>
 #include <ase/player/components/state/player_sta_idnt_comp.hpp>
 #include <ase/player/components/state/player_sta_sts_comp.hpp>
 #include <ase/player/components/tag/player_drty_tag.hpp>
@@ -243,15 +245,21 @@ void PlayerLogObsvSystem::tick(ecs::Registry& registry, float dt) {
 
     /**
      * STEP 3b: Count the airborne media using individual counters (NO arrays!)
-     * Each medium counted via named constant from types.hpp.
+     * Each medium is counted by its stored state number, the catalog rows state_values.jumping and falling on the
+     * manager (PlayerCtlgBodySynSystem); without them both counts stay 0 in this pass.
      */
     uint32_t jumping_count = 0;
     uint32_t falling_count = 0;
+    const PlayerInpCtlgStsComponent* states = nullptr;
+    for (auto [manager, row] : registry.view<PlayerMgrTag, PlayerInpCtlgStsComponent>().each()) {
+        (void)manager;
+        states = &row;
+    }
 
     for (auto [e, status] : registry.view<PlayerStaStsComponent>().each()) {
         (void)e;
-        if (status.sts == PLAYER_STATE_JUMPING) { ++jumping_count; continue; }
-        if (status.sts == PLAYER_STATE_FALLING) { ++falling_count; continue; }
+        jumping_count += states != nullptr && status.sts == states->jumping ? 1u : 0u;
+        falling_count += states != nullptr && status.sts == states->falling ? 1u : 0u;
     }
 
     /**

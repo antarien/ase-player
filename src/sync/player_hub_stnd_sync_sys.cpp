@@ -43,7 +43,7 @@
  *   HUB_PHYS_STAND_X, HUB_PHYS_STAND_Y, HUB_PHYS_STAND_Z, HUB_PHYS_STAND_VEL_Y (hub::try_get_f32)
  *   HUB_PHYS_STAND_VEL_X, HUB_PHYS_STAND_VEL_Z (hub::try_get_f32)
  *   HUB_PHYS_STAND_SEQ (hub::try_get_u32)
- *   mark HUB_PHYS_STAND_GRND (hub::row_each with the mark)
+ *   mark HUB_PHYS_STAND_GRND (hub::mark_each, which walks the marked rows only)
  *
  * WRITES (to Components):
  *   PlayerInpStndComponent.x, y, z, vel_y, seq
@@ -258,7 +258,7 @@ void PlayerHubStndSyncSystem::tick(ecs::Registry& registry, float /*dt*/) {
      * PASS 2: the mark, stated anew. Every tag comes off, then exactly the rows that carry the mark now lay it.
      */
     registry.clear<PlayerStndGrndTag>();
-    hub::row_each(registry, "HUB_PHYS_STAND"_hs, "HUB_PHYS_STAND_GRND"_hs, [&](ecs::Entity figure) {
+    hub::mark_each(registry, "HUB_PHYS_STAND_GRND"_hs, [&](ecs::Entity figure) {
         registry.emplace_or_replace<PlayerStndGrndTag>(figure);
     });
 

@@ -9,8 +9,9 @@
  *              player's realised actions per second over the current observation window. The game
  *              simulation drives it (and the backend cheat lever PLR_CHEAT_ACTIONS induces it
  *              deterministically via PlayerSimActSystem); the detector PlayerAccActSystem compares it
- *              against the engine authority PLR_AC_MAX_ACTION_RATE and flags the exact contract topic
- *              "PLAYER_ACTION_*" (ANTI_CHEAT_COMPONENT_CONTRACT.md) consumed by BehaviorWatcher.
+ *              against the engine authority, the catalog row anticheat.max_action_rate, and flags the
+ *              exact contract topic "PLAYER_ACTION_*" (ANTI_CHEAT_COMPONENT_CONTRACT.md) consumed by
+ *              BehaviorWatcher.
  *
  * META
  *
@@ -18,9 +19,10 @@
  * @layer       3 (Module)
  * @category    state
  * @parity      shared
+ * @usecase     usecase:100207 - emit cheat anomaly
  * @created     2026-07-19
- * @modified    2026-10-07
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  * @author      Jan Ohlmann (ADG/ASE/AOW)
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
@@ -46,7 +48,7 @@
  * [ ] Pointer components in codegen.json components.server_only
  * [ ] Strings < 64 bytes use char[N] fixed arrays
  * [ ] Strings 64-256 bytes use appropriately sized char[N]
- * [ ] Strings > 256 bytes use registry.ctx() mit Lookup-ID?
+ * [ ] Strings > 256 bytes use registry.ctx() with lookup ID?
  * [ ] NO Entity-per-Character (strings are single attributes, not N-Items!)
  * [ ] Lookup-only strings use uint32_t hash (entt::hashed_string)
  * [ ] NO std::shared_ptr in components (use Flyweight Pattern via ctx!)
@@ -63,10 +65,10 @@ namespace ase::player {
  *
  * action_rate is the player's realised actions per second. Driven by the game simulation (or induced
  * by the PLR_CHEAT_ACTIONS backend lever via PlayerSimActSystem); read by PlayerAccActSystem against
- * PLR_AC_MAX_ACTION_RATE toward the "PLAYER_ACTION_*" contract topic.
+ * the catalog row anticheat.max_action_rate toward the "PLAYER_ACTION_*" contract topic.
  */
 struct PlayerStaActComponent {
-    float action_rate = 0.0f;  // Realised player actions/sec; above PLR_AC_MAX_ACTION_RATE = suspicious
+    float action_rate = 0.0f;  // Realised player actions/sec; above the row anticheat.max_action_rate = suspicious
 };
 
 }  // namespace ase::player

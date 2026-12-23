@@ -12,8 +12,8 @@
  * @category    action/control
  * @schedule    Dynamics
  * @created     2026-11-14
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-20
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -52,12 +52,20 @@
  * WRITES (to Hub for other modules):
  *   (none - uses SYN pattern, writes to Components only)
  *
- * ONE RATE FOR BOTH TURNS. The figure turns on the spot at MOVEMENT_DEFAULT_TURN_SPEED, the same rate at
+ * ONE RATE FOR BOTH TURNS. The figure turns on the spot at the catalog row movement_gears.turn_rate, the same rate at
  * which PlayerCtrlInpSystem turns it toward the camera while it walks. A course larger than one tick can
  * turn stays open and is turned out over the next ticks; a course that fits is turned out at once.
  *
  * WALKING WINS. A figure that walks takes its heading from the camera; a turn on the spot laid over it
  * would give the heading a second will. Its open course is dropped and reported, never kept for later.
+ *
+ * THROUGH THE LANE JOURNAL (ARCH_ASE_SCHEDULE 6.1a)
+ *
+ * Every structural change goes through the journal of the lane and applies at the end of the level: the destroy of a
+ * taken input, the removal of a course turned out or dropped, and the dirty mark of a turned heading. A figure without
+ * a course gets an empty one laid through the journal, and its inputs stay standing until the pass that sees the
+ * course adds them onto it: two inputs of one pass for one figure each add their turn, none is lost to the other, and
+ * no input is taken before its course stands.
  *
  * ECS SYSTEM IMPLEMENTATION COMPLIANCE
  *
@@ -157,7 +165,12 @@
 #include <ase/player/components/request/player_req_turn_comp.hpp>
 #include <ase/player/components/state/player_sta_yaw_comp.hpp>
 #include <ase/player/components/tag/player_drty_tag.hpp>
+// The gears of the catalog on the manager (PlayerCtlgGearSynSystem)
+#include <ase/player/components/input/player_inp_ctlg_gear_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 #include <ase/player/types.hpp>
+// The lane journal: inputs destroyed, courses laid and removed, headings marked at the level end (ARCH_ASE_SCHEDULE 6.1a)
+#include <ase/ecs/journal.hpp>
 // Math from Layer 0
 #include <ase/math/math.hpp>
 // Sentinels and float predicates
@@ -191,48 +204,50 @@ void PlayerCtrlTurnSystem::on_start(ecs::Registry& /*registry*/) {
 }
 
 void PlayerCtrlTurnSystem::tick(ecs::Registry& registry, float dt) {
+    auto journal = ecs::journal(registry);
+
     /**
-     * STEP 1: Every turn input onto the open course of its figure - the input entity goes whatever its
-     * outcome. Iterator pattern: the iterator steps on before the entity it stands on is destroyed.
+     * STEP 1: Every turn input onto the open course of its figure. An input whose figure is gone or has no heading
+     * goes at the level end; an input whose figure has no course yet lays an empty one through the journal and stays
+     * standing for the pass that sees it; every other input is added onto its course and goes at the level end.
      */
-    auto inputs = registry.view<PlayerInpTurnComponent>();
-    auto input_it = inputs.begin();
-    const auto input_end = inputs.end();
-    while (input_it != input_end) {
-        const ecs::Entity request = *input_it;
-        ++input_it;
-        const auto& input = inputs.get<PlayerInpTurnComponent>(request);
+    for (auto [request, input] : registry.view<PlayerInpTurnComponent>().each()) {
         const ecs::Entity figure = input.figure;
         if (!registry.valid(figure)) {
             log::error(log::ERR::CAT::INVALID_ENTITY, "PlayerCtrlTurnSystem", static_cast<uint32_t>(figure));
-            registry.destroy(request);
+            journal.destroy(request);
             continue;
         }
         if (registry.try_get<PlayerStaYawComponent>(figure) == nullptr) {
             log::error(log::ERR::CAT::COMPONENT_MISSING, "PlayerCtrlTurnSystem", static_cast<uint32_t>(figure),
                        "PlayerStaYawComponent");
-            registry.destroy(request);
+            journal.destroy(request);
             continue;
         }
-        auto& course = registry.get_or_emplace<PlayerReqTurnComponent>(figure);
-        course.open_yaw += input.yaw;
-        registry.destroy(request);
+        auto* course = registry.try_get<PlayerReqTurnComponent>(figure);
+        if (course == nullptr) {
+            journal.emplace(figure, PlayerReqTurnComponent{});
+            continue;
+        }
+        course->open_yaw += input.yaw;
+        journal.destroy(request);
     }
 
     /**
-     * STEP 2: Every open course turned out by at most one tick of the turn rate. Iterator pattern: the
-     * iterator steps on before the course of the figure it stands on is removed.
+     * STEP 2: Every open course turned out by at most one tick of the turn rate.
      */
-    const float max_turn = MOVEMENT_DEFAULT_TURN_SPEED * dt;
-    auto courses = registry.view<PlayerStaYawComponent, PlayerReqTurnComponent>();
-    auto course_it = courses.begin();
-    const auto course_end = courses.end();
-    while (course_it != course_end) {
-        const ecs::Entity figure = *course_it;
-        ++course_it;
-        auto& yaw = courses.get<PlayerStaYawComponent>(figure);
-        auto& course = courses.get<PlayerReqTurnComponent>(figure);
-
+    /* The turn rate is the catalog row movement_gears.turn_rate on the manager (PlayerCtlgGearSynSystem); without it
+       every open course waits for the pass that has it. */
+    const PlayerInpCtlgGearComponent* gear = nullptr;
+    for (auto [manager, row] : registry.view<PlayerMgrTag, PlayerInpCtlgGearComponent>().each()) {
+        (void)manager;
+        gear = &row;
+    }
+    if (gear == nullptr) {
+        return;
+    }
+    const float max_turn = gear->turn_rate * dt;
+    for (auto [figure, yaw, course] : registry.view<PlayerStaYawComponent, PlayerReqTurnComponent>().each()) {
         /**
          * STEP 2a: A walking figure takes its heading from the camera - the open course is dropped
          */
@@ -240,7 +255,7 @@ void PlayerCtrlTurnSystem::tick(ecs::Registry& registry, float dt) {
         if (walk != nullptr && (!types::is_zero_float(walk->inp_fwd) || !types::is_zero_float(walk->inp_str))) {
             log::debug("[PlayerCtrlTurnSystem] figure {} walks, open course {} rad dropped",
                        static_cast<uint32_t>(figure), course.open_yaw);
-            registry.remove<PlayerReqTurnComponent>(figure);
+            journal.remove<PlayerReqTurnComponent>(figure);
             continue;
         }
 
@@ -252,13 +267,13 @@ void PlayerCtrlTurnSystem::tick(ecs::Registry& registry, float dt) {
         while (yaw.yaw < 0.0f) yaw.yaw += math::TWO_PI;
         while (yaw.yaw >= math::TWO_PI) yaw.yaw -= math::TWO_PI;
         course.open_yaw -= step;
-        registry.emplace_or_replace<PlayerDrtyTag>(figure);
+        journal.emplace<PlayerDrtyTag>(figure);
 
         /**
          * STEP 2c: A course turned out is no request any more
          */
         if (types::is_zero_float(course.open_yaw)) {
-            registry.remove<PlayerReqTurnComponent>(figure);
+            journal.remove<PlayerReqTurnComponent>(figure);
         }
     }
 }

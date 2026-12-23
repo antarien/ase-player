@@ -7,7 +7,7 @@
  * @brief       PlayerStndWatrTag - the figure stands in water
  * @description State tag of a figure: the cell under it carries water (CAUSA_ASE_HYDRO, "Wasser je Ort",
  *              item 6). Laid by PlayerStaStsSystem while PlayerInpWatrComponent.depth_m lies above
- *              PLAYER_WATR_DRY_M, taken off when the depth falls to it or the measurement is withdrawn.
+ *              the catalog row area_and_water.water_dry, taken off when the depth falls to it or the measurement is withdrawn.
  *
  * @module      ase-player
  * @layer       3 (Modules)
@@ -17,8 +17,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-14
- * @modified    2026-11-14
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -63,9 +63,9 @@ namespace ase::player {
 /**
  * @brief PlayerStndWatrTag - the figure stands in water
  *
- * State: the cell under the figure carries water (GIS_HYD_CELL_DEPTH above PLAYER_WATR_DRY_M)
+ * State: the cell under the figure carries water (GIS_HYD_CELL_DEPTH above the row area_and_water.water_dry)
  * Filter: PlayerLogObsvSystem (figures in water in the observation line)
- * Added: PlayerStaStsSystem, while the depth lies above PLAYER_WATR_DRY_M
+ * Added: PlayerStaStsSystem, while the depth lies above the row area_and_water.water_dry
  * Removed: PlayerStaStsSystem, when the depth falls to it or PlayerInpWatrComponent is withdrawn
  */
 struct PlayerStndWatrTag {};

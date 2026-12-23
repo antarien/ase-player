@@ -5,9 +5,11 @@
  *
  * @file        player_inp_cmb_comp.hpp
  * @brief       The movement restriction the combat star lays on a player figure
- * @description Bridge component: PlayerCmbSynSystem reads slow, frost and the two stuns of the
- *              combat star into this row in every Ingestion pass, and PlayerCtrlMovSystem scales the
- *              target speed of the figure from here instead of reading the hub (SYN Pattern).
+ * @description Bridge component: PlayerCtrlCmbSystem weighs slow, frost and the two stuns the
+ *              combat star carries (PlayerInpCmbRawComponent, laid by PlayerCmbSynSystem) against the
+ *              catalog rows of combat_restriction into this row in every Dynamics pass, and
+ *              PlayerCtrlMovSystem scales the target speed of the figure from here instead of reading
+ *              the hub (SYN Pattern).
  *
  * cmb = combat
  *
@@ -20,8 +22,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-06
- * @modified    2026-11-06
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -30,7 +32,7 @@
  * SYN PATTERN (Hub I/O vs Calculation Separation)
  *
  * This component is the BRIDGE between:
- *   - Sync System (SERVER-ONLY): PlayerCmbSynSystem reads the Hub, writes this Component
+ *   - Calc System (SERVER-ONLY): PlayerCtrlCmbSystem weighs the raw star values, writes this Component
  *   - Calc System: PlayerCtrlMovSystem reads this Component, scales the target speed
  *
  * Hub Keys read into it:
@@ -76,7 +78,7 @@ namespace ase::player {
 /**
  * @brief Slow, frost and stun of a player figure, as the combat star lays them.
  *
- * Written every Ingestion pass by PlayerCmbSynSystem on each player figure; read by
+ * Written every Dynamics pass by PlayerCtrlCmbSystem on each player figure; read by
  * PlayerCtrlMovSystem in STEP 5 of the mover.
  */
 struct PlayerInpCmbComponent {

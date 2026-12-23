@@ -5,7 +5,10 @@
  *
  * @file        player_module.hpp
  * @brief       Module registration for ase-player
- * @description Registers all systems with the App scheduler.
+ * @description Registers all systems with the App scheduler. Two groups stand in headers of their own and are
+ *              built where their registrations always stood: PlayerCatalogModule (player_catalog_module.hpp, the
+ *              catalog from the file to the manager row) and PlayerAnticheatModule (player_anticheat_module.hpp,
+ *              the cheat levers and their detectors).
  *
  * @module      ase-player
  * @layer       3 (Modules)
@@ -13,8 +16,8 @@
  * @design      DSGN_030
  * @usecase     usecase:5130 - play a character
  * @created     2025-12-01
- * @modified    2026-12-02
- * @version     00.01.42.00093 [feat]
+ * @modified    2026-12-21
+ * @version     00.01.43.00096 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -34,15 +37,20 @@
  * [ ] No circular dependencies
  */
 
-#include <ase/ecs/app.hpp>
+#include <ase/ecs/app_unit.hpp>
 #include <ase/player/version.hpp>
+#include <ase/player/player_catalog_module.hpp>
+#include <ase/player/player_anticheat_module.hpp>
 #include <ase/player/systems/lifecycle/player_life_spwn_sys.hpp>
 #include <ase/player/systems/lifecycle/player_life_roam_ini_sys.hpp>
 #include <ase/player/systems/lifecycle/player_life_desp_sys.hpp>
 #include <ase/player/systems/control/player_ctrl_inp_sys.hpp>
+#include <ase/player/systems/control/player_ctrl_cmb_sys.hpp>
 #include <ase/player/systems/control/player_ctrl_mov_sys.hpp>
 #include <ase/player/systems/control/player_ctrl_turn_sys.hpp>
 #include <ase/player/systems/simulation/player_sim_stnd_sys.hpp>
+#include <ase/player/systems/simulation/player_sim_roam_inp_sys.hpp>
+#include <ase/player/systems/simulation/player_sim_sess_sys.hpp>
 #include <ase/player/systems/simulation/player_sim_walk_sys.hpp>
 #include <ase/player/systems/state/player_sta_sts_sys.hpp>
 #include <ase/player/systems/state/player_sta_gait_sys.hpp>
@@ -52,6 +60,7 @@
 #include <ase/player/systems/hub/player_hub_sess_reg_sys.hpp>
 #include <ase/player/systems/hub/player_hub_sess_strt_sys.hpp>
 #include <ase/player/systems/hub/player_hub_spnd_sys.hpp>
+#include <ase/player/systems/hub/player_hub_life_ask_sys.hpp>
 #include <ase/player/systems/hub/player_hub_chr_pub_sys.hpp>
 #include <ase/player/systems/hub/player_hub_slot_pub_sys.hpp>
 #include <ase/player/systems/hub/player_hub_spwn_sys.hpp>
@@ -63,18 +72,8 @@
 #include <ase/player/systems/sync/player_sync_inp_sys.hpp>
 #include <ase/player/systems/sync/player_sync_tlpt_sys.hpp>
 #include <ase/player/systems/sync/player_chnk_cnst_syn_sys.hpp>
-#include <ase/player/systems/anticheat/player_acc_mov_sys.hpp>
-#include <ase/player/systems/anticheat/player_acc_act_sys.hpp>
-#include <ase/player/systems/anticheat/player_acc_cmb_sys.hpp>
-#include <ase/player/systems/anticheat/player_acc_com_sys.hpp>
-#include <ase/player/systems/anticheat/player_acc_eco_sys.hpp>
-#include <ase/player/systems/anticheat/player_acc_inv_sys.hpp>
-#include <ase/player/systems/simulation/player_sim_cht_sys.hpp>
 #include <ase/player/systems/simulation/player_sim_wand_sys.hpp>
 #include <ase/player/systems/simulation/player_sim_rest_sys.hpp>
-#include <ase/player/systems/simulation/player_sim_act_sys.hpp>
-#include <ase/player/systems/simulation/player_sim_com_sys.hpp>
-#include <ase/player/systems/simulation/player_sim_eco_sys.hpp>
 #include <ase/player/systems/simulation/player_sim_tlpt_sys.hpp>
 #include <ase/player/systems/simulation/player_sim_wrld_sys.hpp>
 #include <ase/player/systems/simulation/player_sim_knbk_sys.hpp>
@@ -83,6 +82,7 @@
 #include <ase/player/systems/sync/player_area_syn_sys.hpp>
 #include <ase/player/systems/sync/player_hub_stnd_sync_sys.hpp>
 #include <ase/player/systems/sync/player_hub_watr_sync_sys.hpp>
+#include <ase/player/systems/reception/player_spwn_idn_sys.hpp>
 #include <ase/player/systems/reception/player_spwn_rcv_sys.hpp>
 #include <ase/player/systems/migration/player_mig_aply_sys.hpp>
 #include <ase/player/systems/migration/player_mig_des_sys.hpp>
@@ -94,7 +94,7 @@ namespace ase::player {
  * @brief PlayerModule - Player entity management module
  * DESIGN_PLAYER: Handles player lifecycle, movement, physics, state, and persistence.
  *
- * Systems: 9 total
+ * Systems: this header, PlayerCatalogModule and PlayerAnticheatModule
  * Dependencies: ase-input, ase-terrain (via Hub)
  */
 struct PlayerModule {
@@ -105,17 +105,29 @@ struct PlayerModule {
     void build(ecs::App& app) {
 
         /**
+         * THE CATALOG (player_catalog_module.hpp, usecase:101588): read, pin, judge and index in Initialization,
+         * the table spawn_wire in Reception, the other five catalog syncs in Ingestion. Built first, where these
+         * registrations always stood; the edges of PlayerSpwnRcvSystem and PlayerCmbSynSystem to them resolve by
+         * name across the header.
+         */
+        PlayerCatalogModule catalog_mod;
+        catalog_mod.build(app);
+
+        /**
          * RECEPTION (Schedule::Reception)
          * Drain the Replica-forwarded backend spawn frame (BIN_MSG_PLAYER_SPAWN=77, LANE_SPW) and create a
          * PlayerReqSpwnComponent request. Runs in Reception (before Dynamics) so PlayerLifeSpwnSystem spawns
          * the entity the SAME tick — a backend-driven spawn with no human WebRTC client (Phase 13 Task 13.10).
+         * The table spawn_wire stands on the manager row first (PlayerCtlgFrmSynSystem).
          */
-        app.add_system<PlayerSpwnRcvSystem>(ecs::Schedule::Reception);
+        app.add_system_with<PlayerSpwnRcvSystem>(ecs::Schedule::Reception).run_after("PlayerCtlgFrmSynSystem");
         /**
          * The same request for the entry of an embedding host: every row HUB_PLR_SPWN_REQ of
          * ase-pl-avatar becomes a PlayerReqSpwnComponent (usecase:101557 - receive a spawn request).
          */
         app.add_system<PlayerHubSpwnSystem>(ecs::Schedule::Reception);
+        // The player id of a host request is the seat prefix of the catalog and the seat the hub system filed.
+        app.add_system_with<PlayerSpwnIdnSystem>(ecs::Schedule::Reception).run_after("PlayerHubSpwnSystem");
         /**
          * The turn on the spot of an embedding host: every row HUB_PLR_TURN_REQ of ase-pl-avatar becomes a
          * PlayerInpTurnComponent on a request entity of its own, taken by PlayerCtrlTurnSystem in Dynamics
@@ -140,10 +152,12 @@ struct PlayerModule {
 
         /**
          * The movement restriction of the combat star (slow, frost, landing stun, blunder recovery,
-         * knockback) onto the bridge rows of every figure; PlayerCtrlMovSystem and
-         * PlayerSimKnbkSystem read them in Dynamics without touching the Hub.
+         * knockback) onto the raw bridge rows of every figure; PlayerCtrlCmbSystem weighs them in
+         * Dynamics against the catalog table combat_restriction, which stands on the manager row first
+         * (PlayerCtlgCmbSynSystem).
          */
-        app.add_system<PlayerCmbSynSystem>(ecs::Schedule::Ingestion);
+        app.add_system_with<PlayerCmbSynSystem>(ecs::Schedule::Ingestion)
+            .run_after("PlayerCtlgCmbSynSystem");
 
         /**
          * The anchor of its plate (row HUB_PLR_AREA, SPT_POS_X/_Y/_Z of ase-spatial) and the edges of its loaded
@@ -177,6 +191,15 @@ struct PlayerModule {
          * eine zugewanderte Figur kommt in Reception und steht damit schon davor.
          */
         app.add_system_with<PlayerHubSpndSystem>(ecs::Schedule::Dynamics)
+            .run_after("PlayerLifeSpwnSystem");
+
+        /**
+         * DIE LEBENSBITTE. PlayerHubLifeAskSystem legt fuer jede PlayerLifeAskTag-Figur die Bitte
+         * HUB_LIFE_ALIV_PLR an und nimmt die Marke ab; ase-lifecycle adoptiert sie im naechsten
+         * Takt in Ingestion. Die Geburt rechnet die Zellachsen und schreibt deshalb nicht selbst
+         * in den Stern (WRFL_ASE_SYN_PATTERN).
+         */
+        app.add_system_with<PlayerHubLifeAskSystem>(ecs::Schedule::Dynamics)
             .run_after("PlayerLifeSpwnSystem");
 
         /**
@@ -221,28 +244,25 @@ struct PlayerModule {
         app.add_system_with<PlayerSimStndSystem>(ecs::Schedule::Dynamics)
             .run_after("PlayerLifeSpwnSystem");
 
+        /**
+         * The combat star's restriction (rows of PlayerCmbSynSystem, Ingestion) weighed against the catalog rows of
+         * combat_restriction into the slow, frost, stuns and knockback the mover and the knockback step read.
+         */
+        app.add_system<PlayerCtrlCmbSystem>(ecs::Schedule::Dynamics);
+
         app.add_system_with<PlayerCtrlMovSystem>(ecs::Schedule::Dynamics)
             .run_after("PlayerCtrlInpSystem")
-            .run_after("PlayerSimStndSystem");
+            .run_after("PlayerSimStndSystem")
+            .run_after("PlayerCtrlCmbSystem");
 
         /**
-         * CHEAT SIMULATION (SERVER-ONLY, Phase 13 / Task 13.10 + AP-3)
-         * Overrides the input-capped velocity for a backend-driven cheating player (speed-hack), so
-         * PlayerSimWalkSystem files it to ase-physics and PlayerAccMovSystem flags it. No-op for normal players.
-         * The AP-3 archetype levers induce realised activity/communication/economy rates the same way
-         * (real state on the real player entity, never a fabricated topic inject).
+         * THE CHEAT LEVERS AND THEIR DETECTORS (player_anticheat_module.hpp, Phase 13 / Task 13.10 + AP-3): the
+         * four levers after PlayerCtrlMovSystem, the six detectors after the lever or the publication they judge.
+         * Built here, where these registrations always stood; PlayerSimBndySystem below names PlayerSimChtSystem
+         * in its edge across the header.
          */
-        app.add_system_with<PlayerSimChtSystem>(ecs::Schedule::Dynamics)
-            .run_after("PlayerCtrlMovSystem");
-
-        app.add_system_with<PlayerSimActSystem>(ecs::Schedule::Dynamics)
-            .run_after("PlayerCtrlMovSystem");
-
-        app.add_system_with<PlayerSimComSystem>(ecs::Schedule::Dynamics)
-            .run_after("PlayerCtrlMovSystem");
-
-        app.add_system_with<PlayerSimEcoSystem>(ecs::Schedule::Dynamics)
-            .run_after("PlayerCtrlMovSystem");
+        PlayerAnticheatModule anticheat_mod;
+        anticheat_mod.build(app);
 
         // The teleport lever (register D0703) moves the POSITION, not the velocity, and must run
         // before PlayerSimBndySystem and PlayerSimWalkSystem: the jump is a new placement, filed to
@@ -274,8 +294,12 @@ struct PlayerModule {
         app.add_system_with<PlayerSimRestSystem>(ecs::Schedule::Dynamics)
             .run_after("PlayerSimWandSystem");
 
-        app.add_system_with<PlayerHubRoamSystem>(ecs::Schedule::Dynamics)
+        // The input reading of the phase and the gear is settled before the hub write copies it (SYN pattern).
+        app.add_system_with<PlayerSimRoamInpSystem>(ecs::Schedule::Dynamics)
             .run_after("PlayerSimRestSystem");
+
+        app.add_system_with<PlayerHubRoamSystem>(ecs::Schedule::Dynamics)
+            .run_after("PlayerSimRoamInpSystem");
 
         // The area keeps the figure inside the chunk borders of its loaded raster (07.7). It runs after every system that sets
         // place or velocity in this frame and before every reader of them: status, gait, chunk stamp and
@@ -337,47 +361,21 @@ struct PlayerModule {
          * through these index slots. Runs after PlayerHubPosSystem so a slot a consumer resolves
          * already carries its PLR_POS_* under the same owner.
          */
+        app.add_system<PlayerSimSessSystem>(ecs::Schedule::Dynamics);
         app.add_system_with<PlayerHubSessRegSystem>(ecs::Schedule::Dynamics)
-            .run_after("PlayerHubPosSystem");
-
-        /**
-         * ANTI-CHEAT (SERVER-ONLY authority, Phase 13 / Task 13.10 + AP-3)
-         * Reads the realised post-physics velocity and flags speed-hacks on the Hub
-         * as the contract trigger "PLAYER_MOVEMENT_SUSPICIOUS" (Replica forwards to MovementValidator).
-         * The AP-3 archetype detectors flag the remaining contract topics from the realised rates the
-         * induction systems drive (exact-hash literals incl. `*`, ANTI_CHEAT_COMPONENT_CONTRACT.md):
-         * PLAYER_ACTION_* + COMBAT_EVENT_* (BehaviorWatcher), PLAYER_COMMUNICATION_*
-         * (CoordinationDetector), ECONOMY_TRANSACTION_* + INVENTORY_MODIFICATION_* (EconomyAuditor).
-         */
-        app.add_system_with<PlayerAccMovSystem>(ecs::Schedule::Dynamics)
-            .run_after("PlayerHubPosSystem");
-
-        app.add_system_with<PlayerAccActSystem>(ecs::Schedule::Dynamics)
-            .run_after("PlayerSimActSystem");
-
-        app.add_system_with<PlayerAccCmbSystem>(ecs::Schedule::Dynamics)
-            .run_after("PlayerSimActSystem");
-
-        app.add_system_with<PlayerAccComSystem>(ecs::Schedule::Dynamics)
-            .run_after("PlayerSimComSystem");
-
-        app.add_system_with<PlayerAccEcoSystem>(ecs::Schedule::Dynamics)
-            .run_after("PlayerSimEcoSystem");
-
-        app.add_system_with<PlayerAccInvSystem>(ecs::Schedule::Dynamics)
-            .run_after("PlayerSimEcoSystem");
+            .run_after("PlayerHubPosSystem")
+            .run_after("PlayerSimSessSystem");
 
         /**
          * OBSERVATION (Schedule::Observation, 1Hz standing-watch)
          * WS-H.4 boundary-migrate serializer: answers the hub row HUB_PLR_MIG_ARM the World
-         * boundary watch (WorldPlrBndSystem, ase-world, same schedule) adopted onto the figure -
+         * boundary watch (WorldPlrArmSystem, ase-world, same schedule) adopted onto the figure -
          * bumps the per-player monotonic migrate epoch and files the frozen 42-byte PlayerSnap
-         * as the hub row HUB_PLR_MIG_STG. run_after orders it behind the watch so an armed
-         * migrate serializes the SAME standing-watch tick; on a non-World tier the name resolves
-         * to nothing and the edge is a no-op (dependency_sorter skips unknown names).
+         * as the hub row HUB_PLR_MIG_STG. It takes no edge on the watch (ARCH_ASE_SCHEDULE 6.1a
+         * rule 11): the arm row stands until the migrate is answered, so a figure armed in this
+         * pass is serialized in this one or in the next.
          */
-        app.add_system_with<PlayerMigSerSystem>(ecs::Schedule::Observation)
-            .run_after("WorldPlrBndSystem");
+        app.add_system<PlayerMigSerSystem>(ecs::Schedule::Observation);
 
         /**
          * Inbound half of the WS-H.4 seam, cut by the SYN pattern. PlayerMigDesSystem copies the

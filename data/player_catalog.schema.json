@@ -1,0 +1,2205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "player_catalog.schema.json",
+  "_usecase": "usecase:101588 - move player figure over ground",
+  "title": "ase-player catalogue",
+  "description": "The twelve fixed parameter tables of ase-player, the one place of their values: figure body, movement gears, gait scale, roam journey, roam mix words, anti-cheat bounds, combat restriction, spawn wire, session index, area and water bounds, state values and wire names. Every row is pinned at its place: key and unit stand fixed; text rows and protocol numbers stay fixed, tunable numbers vary inside the bounds the loader PlayerIniSystem holds them to. The order of the gears, spans, frame offsets and water depths is judged by the loader across rows (a schema cannot compare two rows).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "_provenance",
+    "figure_body",
+    "movement_gears",
+    "gait_scale",
+    "roam_journey",
+    "roam_mix_words",
+    "anticheat",
+    "combat_restriction",
+    "spawn_wire",
+    "session_index",
+    "area_and_water",
+    "state_values",
+    "wire_names"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "./player_catalog.schema.json"
+    },
+    "_provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "usecase",
+        "design",
+        "sources_values",
+        "form",
+        "design_gaps",
+        "value_check"
+      ],
+      "properties": {
+        "usecase": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1400
+        },
+        "design": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1400
+        },
+        "sources_values": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1400
+        },
+        "form": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1400
+        },
+        "design_gaps": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1400
+        },
+        "value_check": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1400
+        }
+      }
+    },
+    "figure_body": {
+      "type": "array",
+      "description": "the body the figure files with ase-physics: mass, fall speed and sole roughness",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": false,
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "mass_kg"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 500,
+              "description": "row mass_kg of table figure_body; rule POS"
+            },
+            "unit": {
+              "const": "kg"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "fall_mps"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 120,
+              "description": "row fall_mps of table figure_body; rule POS"
+            },
+            "unit": {
+              "const": "m/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "rough_m"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "description": "row rough_m of table figure_body; rule POS"
+            },
+            "unit": {
+              "const": "m"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      ]
+    },
+    "movement_gears": {
+      "type": "array",
+      "description": "the gears and steering values of PlayerCtrlMovSystem",
+      "minItems": 9,
+      "maxItems": 9,
+      "items": false,
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "walk_mps"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 3,
+              "description": "row walk_mps of table movement_gears; rule POS"
+            },
+            "unit": {
+              "const": "m/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "run_mps"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 5,
+              "description": "row run_mps of table movement_gears; rule POS"
+            },
+            "unit": {
+              "const": "m/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "rush_mps"
+            },
+            "value": {
+              "type": "number",
+              "minimum": 6,
+              "maximum": 7,
+              "description": "row rush_mps of table movement_gears; rule RANGE"
+            },
+            "unit": {
+              "const": "m/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "jump_impulse"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 10,
+              "description": "row jump_impulse of table movement_gears; rule POS"
+            },
+            "unit": {
+              "const": "m/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "air_control"
+            },
+            "value": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "row air_control of table movement_gears; rule RANGE"
+            },
+            "unit": {
+              "const": "share"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "turn_rate"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "description": "row turn_rate of table movement_gears; rule POS"
+            },
+            "unit": {
+              "const": "rad/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "min_speed"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "description": "row min_speed of table movement_gears; rule POS"
+            },
+            "unit": {
+              "const": "m/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "vel_epsilon"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 0.1,
+              "description": "row vel_epsilon of table movement_gears; rule POS"
+            },
+            "unit": {
+              "const": "m/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "eye_height"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 3,
+              "description": "row eye_height of table movement_gears; rule POS"
+            },
+            "unit": {
+              "const": "m"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      ]
+    },
+    "gait_scale": {
+      "type": "array",
+      "description": "the places of the gears on the gait scale of HUB_PLR_MOTN_GAIT",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": false,
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "stand"
+            },
+            "value": {
+              "const": 0,
+              "description": "row stand of table gait_scale; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "point"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "walk"
+            },
+            "value": {
+              "const": 1,
+              "description": "row walk of table gait_scale; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "point"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "run"
+            },
+            "value": {
+              "const": 2,
+              "description": "row run of table gait_scale; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "point"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "rush"
+            },
+            "value": {
+              "const": 3,
+              "description": "row rush of table gait_scale; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "point"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "gear_midpoint"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "description": "row gear_midpoint of table gait_scale; rule POS"
+            },
+            "unit": {
+              "const": "share"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      ]
+    },
+    "roam_journey": {
+      "type": "array",
+      "description": "the spans of the journey of a backend-driven walker",
+      "minItems": 11,
+      "maxItems": 11,
+      "items": false,
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "leg_min"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 600,
+              "description": "row leg_min of table roam_journey; rule POS"
+            },
+            "unit": {
+              "const": "s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "leg_max"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 600,
+              "description": "row leg_max of table roam_journey; rule POS"
+            },
+            "unit": {
+              "const": "s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "rest_min"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 600,
+              "description": "row rest_min of table roam_journey; rule POS"
+            },
+            "unit": {
+              "const": "s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "rest_max"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 600,
+              "description": "row rest_max of table roam_journey; rule POS"
+            },
+            "unit": {
+              "const": "s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "turn_min"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 3.1416,
+              "description": "row turn_min of table roam_journey; rule POS"
+            },
+            "unit": {
+              "const": "rad"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "turn_max"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 3.1416,
+              "description": "row turn_max of table roam_journey; rule POS"
+            },
+            "unit": {
+              "const": "rad"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "draw_resolution"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 16777216,
+              "description": "row draw_resolution of table roam_journey; rule WHOLE"
+            },
+            "unit": {
+              "const": "count"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "side_split"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "description": "row side_split of table roam_journey; rule POS"
+            },
+            "unit": {
+              "const": "share"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "defer_batch_max"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096,
+              "description": "row defer_batch_max of table roam_journey; rule WHOLE"
+            },
+            "unit": {
+              "const": "count"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "input_still"
+            },
+            "value": {
+              "const": 0,
+              "description": "row input_still of table roam_journey; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "level"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "input_engaged"
+            },
+            "value": {
+              "const": 1,
+              "description": "row input_engaged of table roam_journey; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "level"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      ]
+    },
+    "roam_mix_words": {
+      "type": "array",
+      "description": "the mixer words of the deterministic walker draw, fixed so that every world replays identically",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": false,
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "text",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "seed"
+            },
+            "text": {
+              "const": "0x9E3779B9",
+              "description": "fixed text; its readers take its hash from the row roam_mix_words.seed"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "text",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "mix_leg"
+            },
+            "text": {
+              "const": "0x85EBCA6B",
+              "description": "fixed text; its readers take its hash from the row roam_mix_words.mix_leg"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "text",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "mix_rest"
+            },
+            "text": {
+              "const": "0xC2B2AE35",
+              "description": "fixed text; its readers take its hash from the row roam_mix_words.mix_rest"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "text",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "mix_turn"
+            },
+            "text": {
+              "const": "0x27D4EB2F",
+              "description": "fixed text; its readers take its hash from the row roam_mix_words.mix_turn"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "text",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "mix_side"
+            },
+            "text": {
+              "const": "0x165667B1",
+              "description": "fixed text; its readers take its hash from the row roam_mix_words.mix_side"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      ]
+    },
+    "anticheat": {
+      "type": "array",
+      "description": "the authority bounds of the engine-level anti-cheat detectors",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": false,
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "speed_margin"
+            },
+            "value": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 4,
+              "description": "row speed_margin of table anticheat; rule RANGE"
+            },
+            "unit": {
+              "const": "factor"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "max_action_rate"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "description": "row max_action_rate of table anticheat; rule POS"
+            },
+            "unit": {
+              "const": "1/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "max_combat_rate"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "description": "row max_combat_rate of table anticheat; rule POS"
+            },
+            "unit": {
+              "const": "1/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "max_message_rate"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "description": "row max_message_rate of table anticheat; rule POS"
+            },
+            "unit": {
+              "const": "1/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "max_transaction_rate"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "description": "row max_transaction_rate of table anticheat; rule POS"
+            },
+            "unit": {
+              "const": "1/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "max_inventory_rate"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "description": "row max_inventory_rate of table anticheat; rule POS"
+            },
+            "unit": {
+              "const": "1/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      ]
+    },
+    "combat_restriction": {
+      "type": "array",
+      "description": "how the combat star restricts the movement of a figure",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": false,
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "flag_set_min"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "description": "row flag_set_min of table combat_restriction; rule POS"
+            },
+            "unit": {
+              "const": "level"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "scale_full"
+            },
+            "value": {
+              "const": 1,
+              "description": "row scale_full of table combat_restriction; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "factor"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "scale_held"
+            },
+            "value": {
+              "const": 0,
+              "description": "row scale_held of table combat_restriction; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "factor"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "stun_none"
+            },
+            "value": {
+              "const": 0,
+              "description": "row stun_none of table combat_restriction; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      ]
+    },
+    "spawn_wire": {
+      "type": "array",
+      "description": "the frame of the backend-driven spawn, the seats and the serial type ids",
+      "minItems": 12,
+      "maxItems": 12,
+      "items": false,
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "frame_size"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096,
+              "description": "row frame_size of table spawn_wire; rule WHOLE"
+            },
+            "unit": {
+              "const": "bytes"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "player_id_off"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096,
+              "description": "row player_id_off of table spawn_wire; rule WHOLE"
+            },
+            "unit": {
+              "const": "bytes"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "player_id_len"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096,
+              "description": "row player_id_len of table spawn_wire; rule WHOLE"
+            },
+            "unit": {
+              "const": "bytes"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "x_off"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096,
+              "description": "row x_off of table spawn_wire; rule WHOLE"
+            },
+            "unit": {
+              "const": "bytes"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "z_off"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096,
+              "description": "row z_off of table spawn_wire; rule WHOLE"
+            },
+            "unit": {
+              "const": "bytes"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "speed_off"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096,
+              "description": "row speed_off of table spawn_wire; rule WHOLE"
+            },
+            "unit": {
+              "const": "bytes"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "rcv_batch_max"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1024,
+              "description": "row rcv_batch_max of table spawn_wire; rule WHOLE"
+            },
+            "unit": {
+              "const": "count"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "speed_none"
+            },
+            "value": {
+              "const": 0,
+              "description": "row speed_none of table spawn_wire; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "m/s"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "seat_min"
+            },
+            "value": {
+              "const": 0,
+              "description": "row seat_min of table spawn_wire; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "seat"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "seat_limit"
+            },
+            "value": {
+              "const": 16777216,
+              "description": "row seat_limit of table spawn_wire; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "seat"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "serial_typ_spawn"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999,
+              "description": "row serial_typ_spawn of table spawn_wire; rule WHOLE"
+            },
+            "unit": {
+              "const": "id"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "serial_typ_state"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999,
+              "description": "row serial_typ_state of table spawn_wire; rule WHOLE"
+            },
+            "unit": {
+              "const": "id"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      ]
+    },
+    "session_index": {
+      "type": "array",
+      "description": "the session index register PLR_ACTIVE_<i>",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": false,
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "slot_max"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256,
+              "description": "row slot_max of table session_index; rule WHOLE"
+            },
+            "unit": {
+              "const": "slots"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "key_max"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 22,
+              "maximum": 256,
+              "description": "row key_max of table session_index; rule WHOLE"
+            },
+            "unit": {
+              "const": "chars"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "digit_max"
+            },
+            "value": {
+              "const": 10,
+              "description": "row digit_max of table session_index; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "digits"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      ]
+    },
+    "area_and_water": {
+      "type": "array",
+      "description": "the area margins, the walk frame reach and the water depth bounds",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": false,
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "area_edge_m"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 5,
+              "description": "row area_edge_m of table area_and_water; rule POS"
+            },
+            "unit": {
+              "const": "m"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "area_rim_m"
+            },
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "description": "row area_rim_m of table area_and_water; rule POS"
+            },
+            "unit": {
+              "const": "m"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "frame_reach_chunks"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16,
+              "description": "row frame_reach_chunks of table area_and_water; rule WHOLE"
+            },
+            "unit": {
+              "const": "chunks"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "water_depth_min"
+            },
+            "value": {
+              "const": 0,
+              "description": "row water_depth_min of table area_and_water; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "m"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "water_depth_max"
+            },
+            "value": {
+              "const": 10000,
+              "description": "row water_depth_max of table area_and_water; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "m"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "water_dry"
+            },
+            "value": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000,
+              "description": "row water_dry of table area_and_water; rule RANGE"
+            },
+            "unit": {
+              "const": "m"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      ]
+    },
+    "state_values": {
+      "type": "array",
+      "description": "the persisted state numbers of a figure (values 1 and 2 stay unassigned)",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": false,
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "ground"
+            },
+            "value": {
+              "const": 0,
+              "description": "row ground of table state_values; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "state"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "jumping"
+            },
+            "value": {
+              "const": 3,
+              "description": "row jumping of table state_values; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "state"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "falling"
+            },
+            "value": {
+              "const": 4,
+              "description": "row falling of table state_values; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "state"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "swimming"
+            },
+            "value": {
+              "const": 5,
+              "description": "row swimming of table state_values; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "state"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "value",
+            "unit",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "dead"
+            },
+            "value": {
+              "const": 6,
+              "description": "row dead of table state_values; rule EXACT (fixed)"
+            },
+            "unit": {
+              "const": "state"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      ]
+    },
+    "wire_names": {
+      "type": "array",
+      "description": "the channel names, the body make and the seat prefix other modules compile",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": false,
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "text",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "channel_spawn"
+            },
+            "text": {
+              "const": "player_spawn",
+              "description": "fixed text; its readers take its hash from the row wire_names.channel_spawn"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "text",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "channel_state"
+            },
+            "text": {
+              "const": "player_state",
+              "description": "fixed text; its readers take its hash from the row wire_names.channel_state"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "text",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "figure_make"
+            },
+            "text": {
+              "const": "figure_body",
+              "description": "fixed text; its readers take its hash from the row wire_names.figure_make"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "text",
+            "meaning"
+          ],
+          "properties": {
+            "key": {
+              "const": "seat_prefix"
+            },
+            "text": {
+              "const": "seat-",
+              "description": "fixed text; its readers take its hash from the row wire_names.seat_prefix"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      ]
+    }
+  }
+}

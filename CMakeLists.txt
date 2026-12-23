@@ -13,8 +13,8 @@ ASE MODULE BUILD CONFIGURATION
 @usecase     usecase:100051 - resolve module dependencies
 @actor       Build Edge Resolver (BLDEDGE)
 @created     2025-12-15
-@modified    2026-12-01
-@version     00.01.29.00081 [feat]
+@modified    2026-12-12
+@version     00.01.30.00084 [feat]
 
 Copyright (c) Jan Ohlmann. All rights reserved.
 Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -84,6 +84,8 @@ add_library(${PROJECT_NAME} SHARED
     include/ase/player/types.hpp
     include/ase/player/player.hpp
     include/ase/player/player_module.hpp
+    include/ase/player/player_catalog_module.hpp
+    include/ase/player/player_anticheat_module.hpp
 
     #[[
     HEADER FILES - COMPONENTS (cache/)
@@ -146,7 +148,33 @@ add_library(${PROJECT_NAME} SHARED
     include/ase/player/components/input/player_inp_mig_dlvr_comp.hpp
     include/ase/player/components/input/player_inp_mig_ack_comp.hpp
     include/ase/player/components/input/player_inp_cmb_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_cmb_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_acc_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_mrgn_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_frm_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_rcv_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_slot_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_ser_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_sess_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_idnt_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_body_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_area_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_sts_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_swim_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_gear_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_gait_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_scal_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_band_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_span_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_drw_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_mix_comp.hpp
+    include/ase/player/components/input/player_inp_ctlg_key_comp.hpp
+    include/ase/player/components/buffer/player_buf_body_comp.hpp
+    include/ase/player/components/buffer/player_buf_walk_jump_comp.hpp
     include/ase/player/components/input/player_inp_cmb_knbk_comp.hpp
+    include/ase/player/components/input/player_inp_cmb_knbk_raw_comp.hpp
+    include/ase/player/components/input/player_inp_cmb_raw_comp.hpp
+    include/ase/player/components/input/player_inp_cmb_shr_comp.hpp
     include/ase/player/components/input/player_inp_area_comp.hpp
     include/ase/player/components/input/player_inp_grnd_comp.hpp
     include/ase/player/components/input/player_inp_stnd_comp.hpp
@@ -159,8 +187,26 @@ add_library(${PROJECT_NAME} SHARED
     Buffer components for persistence and for the step filed to ase-physics (HUB_PHYS_WALK).
     ]]
     include/ase/player/components/buffer/player_buf_pst_comp.hpp
+    include/ase/player/components/buffer/player_buf_roam_comp.hpp
+    include/ase/player/components/buffer/player_buf_sess_cnt_comp.hpp
+    include/ase/player/components/buffer/player_buf_sess_comp.hpp
     include/ase/player/components/buffer/player_buf_walk_comp.hpp
     include/ase/player/components/buffer/player_buf_walk_frm_comp.hpp
+    # the catalog while it is read, pinned by its schema and judged (PlayerIniSystem, PlayerCtlgPinSystem,
+    # PlayerCtlgJdgSystem)
+    include/ase/player/components/buffer/player_buf_ctlg_comp.hpp
+    include/ase/player/components/buffer/player_buf_ctlg_pin_comp.hpp
+    include/ase/player/components/buffer/player_buf_ctlg_rule_comp.hpp
+    include/ase/player/components/buffer/player_buf_ctlg_txt_comp.hpp
+    include/ase/player/components/buffer/player_buf_ctlg_arna_comp.hpp
+    include/ase/player/components/buffer/player_buf_ctlg_wait_comp.hpp
+
+    #[[
+    HEADER FILES - COMPONENTS (data/)
+    The catalog rows of data/player_catalog.json: one entity per row, laid once by PlayerIniSystem.
+    ]]
+    include/ase/player/components/data/player_dat_num_comp.hpp
+    include/ase/player/components/data/player_dat_txt_comp.hpp
 
     #[[
     HEADER FILES - COMPONENTS (tag/)
@@ -177,11 +223,13 @@ add_library(${PROJECT_NAME} SHARED
     include/ase/player/components/tag/player_mgr_tag.hpp
     include/ase/player/components/tag/player_pst_dty_tag.hpp
     include/ase/player/components/tag/player_spnd_tag.hpp
+    include/ase/player/components/tag/player_life_ask_tag.hpp
     include/ase/player/components/tag/player_chr_pnd_tag.hpp
     include/ase/player/components/tag/player_slot_pnd_tag.hpp
     include/ase/player/components/tag/player_spwn_hub_tag.hpp
     include/ase/player/components/tag/player_roam_wand_tag.hpp
     include/ase/player/components/tag/player_roam_rest_tag.hpp
+    include/ase/player/components/tag/player_roam_chng_tag.hpp
     include/ase/player/components/tag/player_roam_run_tag.hpp
     include/ase/player/components/tag/player_gait_stnd_tag.hpp
     include/ase/player/components/tag/player_gait_walk_tag.hpp
@@ -194,112 +242,30 @@ add_library(${PROJECT_NAME} SHARED
     include/ase/player/components/tag/player_area_bndy_tag.hpp
 
     #[[
-    HEADER FILES - SYSTEMS (control/)
-    Player input and movement control systems.
+    HEADER FILES - SYSTEMS AND RESOURCE: cmake/player_headers_systems.cmake, included after add_library().
     ]]
-    include/ase/player/systems/control/player_ctrl_inp_sys.hpp
-    include/ase/player/systems/control/player_ctrl_mov_sys.hpp
-    include/ase/player/systems/control/player_ctrl_turn_sys.hpp
 
     #[[
-    HEADER FILES - SYSTEMS (hub/)
-    Hub communication systems for cross-module data.
+    SOURCE FILES - INITIALIZATION
+    The catalog data/player_catalog.json: read once at the start, judged whole, laid as one row entity per row;
+    then every row filed under its place in the catalog index.
     ]]
-    include/ase/player/systems/hub/player_hub_pos_sys.hpp
-    include/ase/player/systems/hub/player_hub_spnd_sys.hpp
-    include/ase/player/systems/hub/player_hub_chr_pub_sys.hpp
-    include/ase/player/systems/hub/player_hub_slot_pub_sys.hpp
-    include/ase/player/systems/hub/player_hub_spwn_sys.hpp
-    include/ase/player/systems/hub/player_hub_turn_sys.hpp
-    include/ase/player/systems/hub/player_hub_motn_sys.hpp
-    include/ase/player/systems/hub/player_hub_roam_sys.hpp
-    include/ase/player/systems/hub/player_hub_sess_reg_sys.hpp
-    include/ase/player/systems/hub/player_hub_sess_strt_sys.hpp
-    include/ase/player/systems/hub/player_hub_walk_sys.hpp
+    src/initialization/player_ini_sys.cpp
+    src/initialization/player_ctlg_pin_sys.cpp
+    src/initialization/player_ctlg_jdg_sys.cpp
+    src/initialization/player_ctlg_idx_sys.cpp
 
     #[[
-    HEADER FILES - SYSTEMS (anticheat/)
-    Engine-level anti-cheat authorities (SERVER-ONLY, Phase 13 / Task 13.10 + AP-3):
-    movement plus the archetype contract-topic detectors.
+    SOURCE FILES - RESOURCE
+    The catalog index: place of a catalog row (table hash, row hash) to its row entity.
     ]]
-    include/ase/player/systems/anticheat/player_acc_mov_sys.hpp
-    include/ase/player/systems/anticheat/player_acc_act_sys.hpp
-    include/ase/player/systems/anticheat/player_acc_cmb_sys.hpp
-    include/ase/player/systems/anticheat/player_acc_com_sys.hpp
-    include/ase/player/systems/anticheat/player_acc_eco_sys.hpp
-    include/ase/player/systems/anticheat/player_acc_inv_sys.hpp
-
-    #[[
-    HEADER FILES - SYSTEMS (lifecycle/)
-    Player spawn and despawn management systems.
-    ]]
-    include/ase/player/systems/lifecycle/player_life_desp_sys.hpp
-    include/ase/player/systems/lifecycle/player_life_roam_ini_sys.hpp
-    include/ase/player/systems/lifecycle/player_life_spwn_sys.hpp
-    include/ase/player/systems/migration/player_mig_aply_sys.hpp
-    include/ase/player/systems/migration/player_mig_des_sys.hpp
-    include/ase/player/systems/migration/player_mig_ser_sys.hpp
-
-    #[[
-    HEADER FILES - SYSTEMS (reception/)
-    Backend-driven spawn: drain the Replica-forwarded BIN_MSG_PLAYER_SPAWN=77 (LANE_SPW) into a
-    PlayerReqSpwnComponent (Phase 13 Task 13.10).
-    ]]
-    include/ase/player/systems/reception/player_spwn_rcv_sys.hpp
-
-    #[[
-    HEADER FILES - SYSTEMS (log/)
-    Logging and diagnostics systems.
-    ]]
-    include/ase/player/systems/log/player_log_obsv_sys.hpp
-
-    #[[
-    HEADER FILES - SYSTEMS (persistence/)
-    Player persistence systems.
-    ]]
-    include/ase/player/systems/persistence/player_pst_ser_sys.hpp
-
-    #[[
-    HEADER FILES - SYSTEMS (simulation/)
-    Player physics simulation + backend cheat-induction systems (Phase 13 AP-3 archetype levers).
-    ]]
-    include/ase/player/systems/simulation/player_sim_cht_sys.hpp
-    include/ase/player/systems/simulation/player_sim_act_sys.hpp
-    include/ase/player/systems/simulation/player_sim_com_sys.hpp
-    include/ase/player/systems/simulation/player_sim_eco_sys.hpp
-    include/ase/player/systems/simulation/player_sim_tlpt_sys.hpp
-    include/ase/player/systems/simulation/player_sim_knbk_sys.hpp
-    include/ase/player/systems/simulation/player_sim_wand_sys.hpp
-    include/ase/player/systems/simulation/player_sim_rest_sys.hpp
-    include/ase/player/systems/simulation/player_sim_wrld_sys.hpp
-    include/ase/player/systems/simulation/player_sim_bndy_sys.hpp
-    include/ase/player/systems/simulation/player_sim_stnd_sys.hpp
-    include/ase/player/systems/simulation/player_sim_walk_sys.hpp
-
-    #[[
-    HEADER FILES - SYSTEMS (state/)
-    Player state management systems.
-    ]]
-    include/ase/player/systems/state/player_sta_chnk_sys.hpp
-    include/ase/player/systems/state/player_sta_sts_sys.hpp
-    include/ase/player/systems/state/player_sta_gait_sys.hpp
-
-    #[[
-    HEADER FILES - SYSTEMS (sync/)
-    Input synchronization systems.
-    ]]
-    include/ase/player/systems/sync/player_sync_inp_sys.hpp
-    include/ase/player/systems/sync/player_sync_tlpt_sys.hpp
-    include/ase/player/systems/sync/player_chnk_cnst_syn_sys.hpp
-    include/ase/player/systems/sync/player_cmb_syn_sys.hpp
-    include/ase/player/systems/sync/player_area_syn_sys.hpp
-    include/ase/player/systems/sync/player_hub_stnd_sync_sys.hpp
-    include/ase/player/systems/sync/player_hub_watr_sync_sys.hpp
+    src/resource/player_ctlg_idx_resource_manager.cpp
 
     #[[
     SOURCE FILES - RECEPTION
     Backend-driven spawn: drain BIN_MSG_PLAYER_SPAWN=77 (LANE_SPW) → PlayerReqSpwnComponent (Task 13.10).
     ]]
+    src/reception/player_spwn_idn_sys.cpp
     src/reception/player_spwn_rcv_sys.cpp
 
     #[[
@@ -315,6 +281,7 @@ add_library(${PROJECT_NAME} SHARED
     Player input and movement control.
     ]]
     src/control/player_ctrl_inp_sys.cpp
+    src/control/player_ctrl_cmb_sys.cpp
     src/control/player_ctrl_mov_sys.cpp
     src/control/player_ctrl_turn_sys.cpp
 
@@ -333,6 +300,8 @@ add_library(${PROJECT_NAME} SHARED
     src/simulation/player_sim_wrld_sys.cpp
     src/simulation/player_sim_bndy_sys.cpp
     src/simulation/player_sim_stnd_sys.cpp
+    src/simulation/player_sim_roam_inp_sys.cpp
+    src/simulation/player_sim_sess_sys.cpp
     src/simulation/player_sim_walk_sys.cpp
 
     #[[
@@ -352,6 +321,7 @@ add_library(${PROJECT_NAME} SHARED
     ]]
     src/hub/player_hub_pos_sys.cpp
     src/hub/player_hub_spnd_sys.cpp
+    src/hub/player_hub_life_ask_sys.cpp
     src/hub/player_hub_chr_pub_sys.cpp
     src/hub/player_hub_slot_pub_sys.cpp
     src/hub/player_hub_spwn_sys.cpp
@@ -399,6 +369,12 @@ add_library(${PROJECT_NAME} SHARED
     src/sync/player_sync_tlpt_sys.cpp
     src/sync/player_chnk_cnst_syn_sys.cpp
     src/sync/player_cmb_syn_sys.cpp
+    src/sync/player_ctlg_cmb_syn_sys.cpp
+    src/sync/player_ctlg_acc_syn_sys.cpp
+    src/sync/player_ctlg_frm_syn_sys.cpp
+    src/sync/player_ctlg_body_syn_sys.cpp
+    src/sync/player_ctlg_gear_syn_sys.cpp
+    src/sync/player_ctlg_roam_syn_sys.cpp
     src/sync/player_area_syn_sys.cpp
     src/sync/player_hub_stnd_sync_sys.cpp
     src/sync/player_hub_watr_sync_sys.cpp
@@ -411,6 +387,11 @@ add_library(${PROJECT_NAME} SHARED
     src/log/player_log_obsv_sys.cpp
 )
 add_library(ase::player ALIAS ${PROJECT_NAME})
+
+#[[
+BUILD GROUPS: include() runs in the scope of this file, so the group attaches its files to ${PROJECT_NAME}.
+]]
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/player_headers_systems.cmake)
 
 set_target_properties(${PROJECT_NAME} PROPERTIES
     OUTPUT_NAME "ase_player"
@@ -447,6 +428,12 @@ target_include_directories(${PROJECT_NAME}
 
 target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_20)
 
+# The build anchor of the catalog, the second of its three places (hub::read_data_file): the host's data root first,
+# this anchor second, PLY_CTLG_PATH relative to the working directory third
+target_compile_definitions(${PROJECT_NAME}
+    PRIVATE ASE_PLAYER_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+
 if(ASE_RUNTIME_PROFILE STREQUAL "embedded")
     #[[
     NO SECOND STATIC COPY: ECS and log are carried by the one runtime libase_kernel_embedded.so
@@ -460,6 +447,8 @@ if(ASE_RUNTIME_PROFILE STREQUAL "embedded")
         PRIVATE
             ase::hub              # Layer 3 - Star Topology (write positions for L4 plugins)
             ase::transport        # Layer 1 - ctx-shared inbound FIFO lanes (PlayerSpwnRcvSystem drains LANE_SPW)
+            ase::alloc            # Layer 0 - Arena for the catalog bytes (PlayerIniSystem)
+            ase::json             # Layer 0 - parse of the catalog text (header-only), serial and the data root come from the runtime
     )
 else()
 target_link_libraries(${PROJECT_NAME}
@@ -473,9 +462,13 @@ target_link_libraries(${PROJECT_NAME}
     PRIVATE
         ase::hub          # Layer 3 - Star Topology (write positions for L4 plugins)
         ase::transport    # Layer 1 - ctx-shared inbound FIFO lanes (PlayerSpwnRcvSystem drains LANE_SPW; websocket-FREE, L3→L1 allowed)
+        ase::alloc        # Layer 0 - Arena for the catalog bytes (PlayerIniSystem)
+        ase::json         # Layer 0 - parse of the catalog text (header-only)
+        ase::serial       # Layer 1 - the pure flattening pass of the catalog (direct, as ase-equipment, ase-heritage and ase-creature read theirs)
+        ase::kernel       # Layer 2 - the host's data root (KernelStaDataRootComponent) - headers only
 )
 endif()
-#[[ VERBOTEN: ase::replication, ase::network, ase::serial, nlohmann_json! Hub handles I/O! ]]
+#[[ VERBOTEN: ase::replication, ase::network, nlohmann_json! Hub handles I/O! The one use of ase::serial is the pure flattening pass of the catalog. ]]
 
 # The module tests build in both profiles. In the embedded profile the test reaches ECS and log only
 # through the one runtime libase_kernel_embedded.so the module links, so its program holds no second

@@ -13,8 +13,8 @@
  * @usecase     usecase:101554 - receive player input
  * @actor       Player Input Warden (PLAYINPWAR)
  * @created     2026-01-22
- * @modified    2026-11-25
- * @version     00.01.43.00093 [refine]
+ * @modified    2026-12-10
+ * @version     00.01.43.00095 [refine]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -33,7 +33,8 @@
  *   │  READS (from Hub):                          │
  *   │    → "PLR_INP_FWD"_hs (forward input)       │
  *   │    → "PLR_INP_STR"_hs (strafe input)        │
- *   │    → "PLR_INP_SPRINT"_hs (sprint flag)      │
+ *   │    → "PLR_INP_SPRINT"_hs (sprint level)     │
+ *   │    → "PLR_INP_RUSH"_hs (rush level)         │
  *   │    → "PLR_INP_JUMP"_hs (jump flag)          │
  *   │    → "PLR_CAM_YAW"_hs (camera yaw)          │
  *   │    → "PLR_CAM_ORB"_hs (orbit mode)          │
@@ -53,6 +54,7 @@
  *   "PLR_INP_FWD"_hs    → PlayerInpExtComponent.inp_fwd
  *   "PLR_INP_STR"_hs    → PlayerInpExtComponent.inp_str
  *   "PLR_INP_SPRINT"_hs → PlayerInpExtComponent.inp_sprint
+ *   "PLR_INP_RUSH"_hs   → PlayerInpExtComponent.inp_rush
  *   "PLR_INP_JUMP"_hs   → PlayerInpExtComponent.inp_jump
  *   "PLR_CAM_YAW"_hs    → PlayerInpCamComponent.cam_yaw
  *   "PLR_CAM_ORB"_hs    → PlayerInpCamComponent.cam_orb
@@ -66,6 +68,10 @@
  * HUB_CONST_SHARE_MIN to HUB_CONST_SHARE_MAX, the same PlayerCmbSynSystem judges slow and frost by: a level
  * outside it is reported and taken as the walk, so no writer can ask a pace past the run. Without the span
  * no level can be judged, and every figure walks while the error stands.
+ *
+ * THE RUSH IS A LEVEL OF ITS OWN ABOVE THE SPRINT (PLAN_ASE_VIVARIUM_LANDSCAPE step 3: rush 6 to 7 m/s as a
+ * gait of its own). PLR_INP_RUSH carries the share of the way from run to rush and is judged by the same
+ * span; outside it, it is reported and taken as no rush, so the figure runs at most.
  *
  * ABSENCE IS NO ERROR HERE, IT IS THE NORMAL CASE.
  *
@@ -258,6 +264,18 @@ void PlayerSyncInpSystem::tick(ecs::Registry& registry, float /*dt*/) {
         }
         inp_sprint = sprint_in_span ? inp_sprint : 0.0f;
 
+        float inp_rush = hub::get(registry, owner, "PLR_INP_RUSH"_hs);
+        if (types::is_not_found(inp_rush)) {
+            inp_rush = 0.0f;
+        }
+        // The rush level counts only inside the same share span; outside it is reported and the figure runs at most.
+        const bool rush_in_span = span_found && types::is_in_rng_f(inp_rush, share_min, share_max);
+        if (span_found && !rush_in_span) {
+            log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerSyncInpSystem", owner, "PLR_INP_RUSH",
+                      inp_rush, share_min, share_max);
+        }
+        inp_rush = rush_in_span ? inp_rush : 0.0f;
+
         float inp_jump = hub::get(registry, owner, "PLR_INP_JUMP"_hs);
         if (types::is_not_found(inp_jump)) {
             inp_jump = 0.0f;
@@ -289,6 +307,7 @@ void PlayerSyncInpSystem::tick(ecs::Registry& registry, float /*dt*/) {
         inp.inp_fwd = inp_fwd;
         inp.inp_str = inp_str;
         inp.inp_sprint = inp_sprint;
+        inp.inp_rush = inp_rush;
         inp.inp_jump = inp_jump;
 
         auto& cam = registry.get_or_emplace<PlayerInpCamComponent>(entity);

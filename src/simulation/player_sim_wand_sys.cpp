@@ -8,9 +8,10 @@
  * @layer       3 (Modules)
  * @category    process/simulation
  * @schedule    Dynamics
+ * @usecase     usecase:101588 - move player figure over ground
  * @created     2026-08-09
- * @modified    2026-08-09
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -155,6 +156,13 @@
 #include <ase/player/components/state/player_sta_roam_comp.hpp>
 #include <ase/player/components/tag/player_roam_wand_tag.hpp>
 #include <ase/player/components/tag/player_roam_rest_tag.hpp>
+// The marker of the walkers whose phase changes in this pass
+#include <ase/player/components/tag/player_roam_chng_tag.hpp>
+// The journey rows and the mixer words of the catalog on the manager (PlayerCtlgRoamSynSystem)
+#include <ase/player/components/input/player_inp_ctlg_span_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_drw_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_mix_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 // Module constants (leg and rest spans, draw mixers, deferred batch bound)
 #include <ase/player/types.hpp>
 // Logging
@@ -189,8 +197,25 @@ void PlayerSimWandSystem::on_start(ecs::Registry& registry) {
 }
 
 void PlayerSimWandSystem::tick(ecs::Registry& registry, float dt) {
-    // Pass-local buffer for the phase handover, applied after the View closes.
-    ecs::Entity ended[PLR_ROAM_DEFER_BATCH_MAX] = {};
+    /* The rest span, the draw modulus and the mixer words are the catalog rows on the manager
+       (PlayerCtlgRoamSynSystem); without them no leg ends in this pass and every walker keeps walking. */
+    const PlayerInpCtlgSpanComponent* span = nullptr;
+    const PlayerInpCtlgDrwComponent* drw = nullptr;
+    const PlayerInpCtlgMixComponent* mix = nullptr;
+    for (auto [manager, span_row, drw_row, mix_row] :
+         registry.view<PlayerMgrTag, PlayerInpCtlgSpanComponent, PlayerInpCtlgDrwComponent,
+                       PlayerInpCtlgMixComponent>().each()) {
+        (void)manager;
+        span = &span_row;
+        drw = &drw_row;
+        mix = &mix_row;
+    }
+    if (span == nullptr || drw == nullptr || mix == nullptr) {
+        return;
+    }
+    // The phase handover is staged as PlayerRoamChngTag on each walker and applied after the View closes; the catalog
+    // row defer_batch_max says how many walkers one pass hands over.
+    const uint32_t batch_max = drw->batch_max;
     uint32_t ended_count = 0;
 
     /**
@@ -210,10 +235,10 @@ void PlayerSimWandSystem::tick(ecs::Registry& registry, float dt) {
             // staged keeps its tag and ends in the next pass, which costs one tick and loses
             // nothing. Clearing the tag first and failing to stage would leave a walker with no
             // phase at all - a state no view would ever pick up again.
-            if (ended_count >= PLR_ROAM_DEFER_BATCH_MAX) {
+            if (ended_count >= batch_max) {
                 continue;
             }
-            ended[ended_count] = entity;
+            registry.emplace_or_replace<PlayerRoamChngTag>(entity);
             ++ended_count;
         }
     }
@@ -223,23 +248,19 @@ void PlayerSimWandSystem::tick(ecs::Registry& registry, float dt) {
      * The rest length is drawn on the leg counter of the leg that just ended, on its own mixer -
      * so the pause of a journey is as varied as its legs and independent of them.
      */
-    for (uint32_t i = 0; i < ended_count; ++i) {
-        auto& roam = registry.get<PlayerStaRoamComponent>(ended[i]);
+    for (auto [owner_entity, roam] : registry.view<PlayerStaRoamComponent, PlayerRoamChngTag>().each()) {
         /* `entt::to_integral` statt eines Casts, weil nur diese Form ueber die Naht kommt: der
          * Transpiler bildet sie auf `.__id` ab, waehrend er einen `static_cast<uint32_t>` nur
-         * entfernt - im Browser stand dann ein Entity-Objekt in einer Zahl-Variablen (TS2322).
-         *
-         * Die Entity liegt vorher in einem eigenen Namen, weil das Muster des Transpilers einen
-         * INDEXZUGRIFF im Aufruf nicht fasst: `to_integral(ended[i])` blieb woertlich stehen und
-         * riss die erzeugte Datei syntaktisch auf. Das Muster ist inzwischen erweitert; diese
-         * Zeile bleibt trotzdem in der einfachen Form, weil sie unter beiden Fassungen traegt. */
-        const auto owner_entity = ended[i];
+         * entfernt - im Browser stand dann ein Entity-Objekt in einer Zahl-Variablen (TS2322). */
         const uint32_t owner = entt::to_integral(owner_entity);
-        roam.leg_sec = plr_roam_span(plr_roam_fraction(owner, roam.leg_index, PLR_ROAM_MIX_REST),
-                                     PLR_ROAM_REST_MIN_SEC, PLR_ROAM_REST_MAX_SEC);
-        registry.remove<PlayerRoamWandTag>(ended[i]);
-        registry.emplace<PlayerRoamRestTag>(ended[i]);
+        roam.leg_sec =
+            plr_roam_span(plr_roam_fraction(owner, roam.leg_index, mix->mix_rest, mix->seed, drw->resolution),
+                          span->rest_min, span->rest_max);
+        registry.remove<PlayerRoamWandTag>(owner_entity);
+        registry.emplace<PlayerRoamRestTag>(owner_entity);
     }
+    // The marker lives one pass: every walker it named has changed its phase
+    registry.clear<PlayerRoamChngTag>();
 
     if (ended_count > 0) {
         log::debug("[PlayerSimWandSystem] {} walker(s) reached the end of a leg and rest",

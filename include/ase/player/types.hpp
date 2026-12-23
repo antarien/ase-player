@@ -6,15 +6,17 @@
  * @file        types.hpp
  * @brief       Single Source of Truth for ase-player constants and types
  * @description All compile-time constants, type aliases, and enumeration values.
- *              NO runtime values - those belong in Components!
+ *              NO runtime values - those belong in Components! No value of a catalog row: every value of
+ *              data/player_catalog.json stands in the catalog only and reaches its readers through the catalog
+ *              index and the catalog sync systems (PlayerCtlg*SynSystem into PlayerInpCtlg*Component).
  *
  * @module      ase-player
  * @layer       3 (Modules)
  * @usecase     usecase:101557 - receive a spawn request
  * @actor       Player Presence Steward (PLAYPRESTE)
  * @created     2025-12-01
- * @modified    2026-12-01
- * @version     00.01.43.00093 [feat]
+ * @modified    2026-12-13
+ * @version     00.01.43.00097 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -41,7 +43,6 @@ namespace ase::player {
  * Custom type definitions for this module.
  */
 using PlayerId = uint32_t;  // ID type for player entities
-using TypId = uint16_t;     // Network serialization type identifier
 
 /**
  * INVALID MARKERS
@@ -51,50 +52,12 @@ constexpr uint32_t InvalidPlayerId = 0;           // Invalid player ID sentinel
 using ase::types::InvalidEntityId;                // SSOT: ase-types (Layer 0)
 
 /**
- * SERIAL TYPE IDs (Layer 3: 1-999)
- * Network serialization type identifiers.
- */
-constexpr TypId SERIAL_TYP_PLR_SPN = 1;  // Player spawn (id + pos)
-constexpr TypId SERIAL_TYP_PLR_STA = 2;  // Player state blob (raw PlayerStaPosComponent bytes + id)
-
-/**
  * BROADCAST CHANNELS
  * Network channel identifiers for player data.
  */
 constexpr const char* CHANNEL_PLR_SPN = "player_spawn";  // Spawn broadcast channel
-constexpr const char* CHANNEL_PLR_STA = "player_state";  // State broadcast channel
 constexpr uint32_t CHANNEL_PLR_SPN_HASH = 0x706C7273;    // FNV-1a hash of "player_spawn"
 constexpr uint32_t CHANNEL_PLR_STA_HASH = 0x706C7274;    // FNV-1a hash of "player_state"
-
-/**
- * ENUMERATION VALUES - PLAYER STATE (NO enum class!)
- * Use with Tag-filtered Views, NOT switch/case!
- * The state names the MEDIUM the figure is in. How it moves on the ground - standing, walking,
- * running - is the gait tag set by PlayerStaGaitSystem. Values 1 and 2 stay unassigned, so a
- * persisted or migrated state number keeps its meaning.
- */
-constexpr uint8_t PLAYER_STATE_GROUND = 0;    // Player is on ground (gait: PlayerGait*Tag)
-constexpr uint8_t PLAYER_STATE_JUMPING = 3;   // Player is jumping
-constexpr uint8_t PLAYER_STATE_FALLING = 4;   // Player is falling
-constexpr uint8_t PLAYER_STATE_SWIMMING = 5;  // Player is swimming
-constexpr uint8_t PLAYER_STATE_DEAD = 6;      // Player is dead
-
-/**
- * WATER UNDER THE FIGURE (CAUSA_ASE_HYDRO, "Wasser je Ort", item 6; GIS_HYD_CELL_DEPTH of ase-gis)
- * The bounds of a measured depth (hub_metrics.json range); the figure stands in water once the depth
- * lies above PLAYER_WATR_DRY_M.
- */
-constexpr float PLAYER_WATR_DEPTH_MIN_M = 0.0f;       // lowest valid GIS_HYD_CELL_DEPTH in m (hub_metrics.json range)
-constexpr float PLAYER_WATR_DEPTH_MAX_M = 10000.0f;   // highest valid GIS_HYD_CELL_DEPTH in m (hub_metrics.json range)
-constexpr float PLAYER_WATR_DRY_M = 0.0f;             // depth in m at or below which the cell carries no water
-
-/**
- * DEFAULT VALUES - MOVEMENT SPEEDS
- * Fallback values for PlayerStMovComponent initialization.
- */
-constexpr float MOVEMENT_DEFAULT_WALK_SPEED = 4.0f;     // Walk speed (m/s)
-constexpr float MOVEMENT_DEFAULT_RUN_SPEED = 8.0f;      // Run speed (m/s)
-constexpr float MOVEMENT_DEFAULT_JUMP_IMPULSE = 5.0f;   // Jump impulse (m/s)
 
 /**
  * DEFAULT VALUES - STEERING
@@ -104,24 +67,6 @@ constexpr float MOVEMENT_DEFAULT_JUMP_IMPULSE = 5.0f;   // Jump impulse (m/s)
  * PLAN_ASE_VIVARIUM_PHASE_07_FIGURE 07.13).
  */
 constexpr float MOVEMENT_DEFAULT_AIR_CONTROL = 0.3f;       // Air control factor (0-1)
-
-/**
- * THE FIGURE'S BODY
- * The figure is filed with ase-physics as a body like every other (HUB_PHYS_REG_BODY_ADD_FIGR, register A1698):
- * its mass, its fall speed and the roughness of its soles are facts of the figure and stand here with their owner,
- * never as a constant of the physics. Gravity, the current, the air and the friction of the ground then act on it as
- * on a seed or a stone; the legs add only the wish (HUB_PHYS_WALK).
- */
-constexpr float PLR_FIG_MASS_KG = 70.0f;       // kg - mass of an adult figure, what gravity and the current act on
-constexpr float PLR_FIG_FALL_MPS = 53.0f;      // m/s - fall speed of a human body in air, belly down (skydiving)
-constexpr float PLR_FIG_ROUGH_M = 0.002f;      // m - roughness of a treaded sole against the ground
-constexpr const char* PLR_FIG_MAKE = "figure_body";  // make of the figure's body; ase-physics carries its hash back
-
-/**
- * DEFAULT VALUES - ROTATION
- * Rotation parameters.
- */
-constexpr float MOVEMENT_DEFAULT_TURN_SPEED = 1e1f;  // Turn speed (rad/s)
 
 /**
  * THE JOURNEY OF A BACKEND-DRIVEN PLAYER (PlayerSimWandSystem / PlayerSimRestSystem)
@@ -138,64 +83,31 @@ constexpr float MOVEMENT_DEFAULT_TURN_SPEED = 1e1f;  // Turn speed (rad/s)
  * (ase-terrain TRN_CELL_EDGE_DWELL_TICKS): a walker who never lingers past the hysteresis band of
  * a freshly entered cell reports nothing at all, so the pauses are what makes the trail exist.
  *
- * The bounds below are the SPAN of a draw, never the draw itself: the leg and rest lengths of one
- * walker come from a deterministic mix of its own entity and its leg counter, so a world replays
- * identically and no two walkers march in step.
+ * The spans of leg, rest and turn, the fold resolution of a draw, the side split, the batch of phase changes per
+ * pass and the readings of an input key are the catalog rows of roam_journey (PlayerInpCtlgSpanComponent,
+ * PlayerInpCtlgDrwComponent, PlayerInpCtlgKeyComponent); the seed and the mixer words are the rows of
+ * roam_mix_words (PlayerInpCtlgMixComponent). The leg and rest lengths of one walker come from a deterministic
+ * mix of its own entity and its leg counter, so a world replays identically and no two walkers march in step.
  */
-constexpr float PLR_ROAM_LEG_MIN_SEC  = 20.0f;   // Shortest a single heading is held (s)
-constexpr float PLR_ROAM_LEG_MAX_SEC  = 90.0f;   // Longest a single heading is held (s)
-constexpr float PLR_ROAM_REST_MIN_SEC = 8.0f;    // Shortest pause between two legs (s)
-constexpr float PLR_ROAM_REST_MAX_SEC = 40.0f;   // Longest pause between two legs (s)
-constexpr float PLR_ROAM_TURN_MIN_RAD = 0.5236f; // Smallest course change at a leg change (30 deg)
-constexpr float PLR_ROAM_TURN_MAX_RAD = 2.6180f; // Largest course change at a leg change (150 deg)
-
-/**
- * THE DETERMINISTIC DRAW OF A WALKER
- *
- * No randomness in a system: the draw is an integer mix over (entity, leg counter, axis mixer),
- * the same shape ase-geoid uses for its spawn sequence. The resolution is the modulus the mixed
- * word is folded into before it becomes a 0..1 fraction.
- */
-constexpr uint32_t PLR_ROAM_SEED            = 0x9E3779B9u;  // Golden-ratio odd word, the walk seed
-constexpr uint32_t PLR_ROAM_MIX_LEG         = 0x85EBCA6Bu;  // Mixer of the leg-length axis
-constexpr uint32_t PLR_ROAM_MIX_REST        = 0xC2B2AE35u;  // Mixer of the rest-length axis
-constexpr uint32_t PLR_ROAM_MIX_TURN        = 0x27D4EB2Fu;  // Mixer of the course-change axis
-constexpr uint32_t PLR_ROAM_MIX_SIDE        = 0x165667B1u;  // Mixer of the turn-direction axis
-constexpr uint32_t PLR_ROAM_DRAW_RESOLUTION = 65536u;       // Fold modulus of one draw
-constexpr float    PLR_ROAM_SIDE_SPLIT      = 0.5f;         // Draw below this turns left, above right
-
-/**
- * A phase handover swaps two tags, and a tag swap during a walk over one of them would cut the
- * walk off. The handovers of one pass are therefore staged in a pass-local buffer and applied
- * after the View closes - the deferred shape ase-terrain uses for the very same reason. A walker
- * that does not fit in this pass keeps its phase one more tick and hands over then; nothing is
- * dropped, only postponed.
- */
-constexpr uint32_t PLR_ROAM_DEFER_BATCH_MAX = 64u;  // Phase handovers applied per pass (bounded)
-
-/**
- * The two readings an input key takes when it is not carrying a measured magnitude. They are
- * named because a bare 0 and a bare 1 in a hub write say nothing about which of the two they are.
- */
-constexpr float PLR_ROAM_INPUT_STILL   = 0.0f;  // The key is not engaged this tick
-constexpr float PLR_ROAM_INPUT_ENGAGED = 1.0f;  // The key is engaged this tick
 
 /**
  * @brief One draw of a walker's deterministic sequence, as a 0..1 fraction
  * @param owner Entity of the walker - what makes two walkers of one tick differ
  * @param leg_index Legs begun so far - what makes two legs of one walker differ
  * @param mixer Axis mixer - what makes leg length, rest length, turn and side differ
+ * @param seed The walk seed, catalog row roam_mix_words.seed
+ * @param resolution Fold modulus of one draw, catalog row roam_journey.draw_resolution; 0 draws 0
  * @return Fraction in 0..1
  *
  * AND IT BELONGS IN THIS FILE, NOT IN A SYSTEM. Three systems draw from this sequence - the leg,
  * the rest and the birth of an errand. One statement of the sequence here keeps the journeys
  * replaying; a statement per anonymous namespace would stop that the day one of them is touched.
  */
-constexpr float plr_roam_fraction(uint32_t owner, uint32_t leg_index, uint32_t mixer) {
-    const uint32_t mixed = (owner ^ PLR_ROAM_SEED) + leg_index;
+constexpr float plr_roam_fraction(uint32_t owner, uint32_t leg_index, uint32_t mixer, uint32_t seed,
+                                  uint32_t resolution) {
+    const uint32_t mixed = (owner ^ seed) + leg_index;
     const uint32_t spread = mixed * mixer;
-    return static_cast<float>(spread % PLR_ROAM_DRAW_RESOLUTION) /
-           static_cast<float>(PLR_ROAM_DRAW_RESOLUTION);
+    return resolution != 0u ? static_cast<float>(spread % resolution) / static_cast<float>(resolution) : 0.0f;
 }
 
 /**
@@ -210,101 +122,22 @@ constexpr float plr_roam_span(float fraction, float span_min, float span_max) {
 }
 
 /**
- * DEFAULT VALUES - THRESHOLDS
- * Movement threshold values.
- */
-constexpr float MOVEMENT_DEFAULT_MIN_SPEED_THRESHOLD = 0.1f;  // Min speed threshold (m/s)
-constexpr float MOVEMENT_DEFAULT_VELOCITY_EPSILON = 0.01f;    // Velocity epsilon (m/s)
-
-/**
- * GAIT BANDS - PlayerStaGaitSystem
- * The horizontal speed puts a figure onto exactly one gait tag (PlayerGaitStndTag,
- * PlayerGaitWalkTag, PlayerGaitRunTag). Standing lies strictly below the stand bound, walking
- * from it up to and including the walk bound, running strictly above. The walk bound sits midway
- * between the walk and the run gear, so a figure accelerating to run speed changes tag halfway.
- */
-constexpr float PLAYER_GAIT_STND_SPEED_MAX = MOVEMENT_DEFAULT_MIN_SPEED_THRESHOLD;  // Below: stands (m/s)
-constexpr float PLAYER_GAIT_GEAR_MIDPOINT = 0.5f;                                   // Walk bound share between the gears
-constexpr float PLAYER_GAIT_WALK_SPEED_MAX =
-    MOVEMENT_DEFAULT_WALK_SPEED +
-    PLAYER_GAIT_GEAR_MIDPOINT * (MOVEMENT_DEFAULT_RUN_SPEED - MOVEMENT_DEFAULT_WALK_SPEED);  // Up to: walks (m/s)
-
-/**
- * GAIT SCALE - PlayerStaGaitSystem → PlayerStaGaitComponent.pos → HUB_PLR_MOTN_GAIT (P0773)
- * The place of the horizontal speed between the gears: the stand point at rest, the walk point at
- * MOVEMENT_DEFAULT_WALK_SPEED, the run point at MOVEMENT_DEFAULT_RUN_SPEED, in proportion between
- * them and beyond the run point in proportion to the speed. A host lays its idle, walk and run
- * clips on these three points, so the clips follow the gears of the engine, and no reader holds a
- * walking speed of its own.
- */
-constexpr float PLR_GAIT_POS_STND = 0.0f;  // Place of a figure at rest
-constexpr float PLR_GAIT_POS_WALK = 1.0f;  // Place of a figure at the walking gear
-constexpr float PLR_GAIT_POS_RUN = 2.0f;   // Place of a figure at the running gear
-
-/**
- * ANTI-CHEAT MOVEMENT AUTHORITY (Phase 13 / Task 13.10)
- * Engine-level deterministic bound on a player's realised horizontal speed. A legit player's
- * velocity is capped at run_speed by PlayerCtrlMovSystem, so a realised horizontal speed above
- * run_speed * margin cannot come from legitimate input — it is a speed-hack. The detector compares
- * the SQUARED horizontal speed (vx*vx + vz*vz) against the squared bound (no sqrt, frequency-
- * independent since velocity is m/s). A flagged player drives the contract trigger topic
- * "PLAYER_MOVEMENT_SUSPICIOUS" (hashed at the Hub call site), consumed by MovementValidator.
- */
-constexpr float PLR_AC_SPEED_MARGIN = 1.5f;  // Tolerance factor over run_speed (slopes, knockback, latency)
-constexpr float PLR_AC_MAX_HORIZONTAL_SPEED = MOVEMENT_DEFAULT_RUN_SPEED * PLR_AC_SPEED_MARGIN;  // Max plausible horizontal speed (m/s)
-constexpr float PLR_AC_MAX_HORIZONTAL_SPEED_SQ = PLR_AC_MAX_HORIZONTAL_SPEED * PLR_AC_MAX_HORIZONTAL_SPEED;  // Squared bound vs vx*vx + vz*vz
-
-/**
- * ANTI-CHEAT TELEPORT AUTHORITY (Phase 13 / Task 13.10)
- * A legit player moves at most run_speed*margin per second; at the Dynamics (30Hz) detector rate a single-
- * tick horizontal position delta is sub-metre. A per-tick delta exceeding PLR_AC_TELEPORT_STEP cannot be
- * legitimate motion — it is a teleport-hack. The detector compares the SQUARED per-tick position delta
- * (dx*dx + dz*dz) against the squared bound (no sqrt). The flagged player drives the SAME contract trigger
- * "PLAYER_MOVEMENT_SUSPICIOUS". PlayerStaAcpComponent holds the previous observed position per player.
- */
-constexpr float PLR_AC_TELEPORT_STEP = PLR_AC_MAX_HORIZONTAL_SPEED;  // Max plausible single-tick horizontal position delta (m); larger = teleport
-constexpr float PLR_AC_TELEPORT_STEP_SQ = PLR_AC_TELEPORT_STEP * PLR_AC_TELEPORT_STEP;  // Squared bound vs dx*dx + dz*dz
-
-/**
  * MOVEMENT RESTRICTION FROM COMBAT (PlayerCmbSynSystem, PlayerCtrlMovSystem, PlayerSimKnbkSystem)
  * The combat star lays slow, frost, stun and knockback per figure; the player module reads them into
- * PlayerInpCmbComponent and PlayerInpCmbKnbkComponent. A star flag carries 0 or 1, so it counts as set
- * from the half. Slow intensity and frost slow are shares of the target speed; their range is the
- * star's own, HUB_CONST_SHARE_MIN and HUB_CONST_SHARE_MAX, which PlayerCmbSynSystem reads every pass.
+ * PlayerInpCmbComponent and PlayerInpCmbKnbkComponent. The flag threshold, the free and the held speed factor and
+ * the stun of a free figure are the catalog rows of combat_restriction (PlayerInpCtlgCmbComponent,
+ * PlayerInpCtlgScalComponent).
  */
-constexpr float PLR_CMB_FLAG_SET_MIN = 0.5f;  // A combat star flag at or above this counts as set
-constexpr float PLR_CMB_SCALE_FULL = 1.0f;    // Speed factor of a figure without restriction
-constexpr float PLR_CMB_SCALE_HELD = 0.0f;    // Speed factor of a figure a running stun holds in place
-constexpr float PLR_CMB_STUN_NONE = 0.0f;     // Stun seconds of a figure no stun holds (s)
-
-/**
- * ANTI-CHEAT ARCHETYPE AUTHORITIES (Phase 13 AP-3)
- * Engine-level deterministic bounds on the realised per-player activity RATES of the remaining
- * contract-topic families (ANTI_CHEAT_COMPONENT_CONTRACT.md): a realised rate above the bound cannot
- * come from legitimate play — human input, chat cadence and economy flow are all physically capped.
- * Each detector compares its realised rate component against ONE bound and drives ONE contract topic
- * (exact-hash literal, the `*` is PART of the topic name per the contract):
- *   PlayerStaActComponent.action_rate        > PLR_AC_MAX_ACTION_RATE       → "PLAYER_ACTION_*"        (BehaviorWatcher)
- *   PlayerStaCmbComponent.combat_rate        > PLR_AC_MAX_COMBAT_RATE       → "COMBAT_EVENT_*"         (BehaviorWatcher)
- *   PlayerStaComComponent.message_rate       > PLR_AC_MAX_MESSAGE_RATE      → "PLAYER_COMMUNICATION_*" (CoordinationDetector)
- *   PlayerStaEcoComponent.transaction_rate   > PLR_AC_MAX_TRANSACTION_RATE  → "ECONOMY_TRANSACTION_*"  (EconomyAuditor)
- *   PlayerStaInvComponent.modification_rate  > PLR_AC_MAX_INVENTORY_RATE    → "INVENTORY_MODIFICATION_*" (EconomyAuditor)
- * The realised rates are driven by the game simulation; the backend cheat levers (PLR_CHEAT_ACTIONS /
- * PLR_CHEAT_CHAT / PLR_CHEAT_DUPE, frame 76) induce them deterministically on the REAL player entity —
- * never a fabricated topic inject (same honesty rule as the speed lever).
- */
-constexpr float PLR_AC_MAX_ACTION_RATE      = 20.0f;  // Max plausible player actions/sec (human input cap)
-constexpr float PLR_AC_MAX_COMBAT_RATE      = 10.0f;  // Max plausible combat events/sec a player can cause
-constexpr float PLR_AC_MAX_MESSAGE_RATE     = 5.0f;   // Max plausible chat messages/sec (human typing cap)
-constexpr float PLR_AC_MAX_TRANSACTION_RATE = 8.0f;   // Max plausible economy transactions/sec
-constexpr float PLR_AC_MAX_INVENTORY_RATE   = 15.0f;  // Max plausible inventory modifications/sec
 
 /**
  * BACKEND-DRIVEN SPAWN WIRE (Phase 13 / Task 13.10)
  * The Replica forwards the ase-cli spawn frame VERBATIM to the World publisher; PlayerSpwnRcvSystem drains
  * transport::LANE_SPW and creates a PlayerReqSpwnComponent so PlayerLifeSpwnSystem spawns the real entity
  * (no human WebRTC client). The frame code is the hub row NET_CONST_BIN_MSG_PLAYER_SPAWN, read by that
- * system. Frame: [code][player_id:char[64]][x:f32][z:f32][speed:f32] = 77 bytes.
+ * system. Frame: [code][player_id][x:f32][z:f32][speed:f32]; its size, its field offsets, the drain batch, the
+ * speed that means "spawn and stand", the seat bounds and the serial type ids are the catalog rows of spawn_wire
+ * (PlayerInpCtlgFrmComponent, PlayerInpCtlgRcvComponent, PlayerInpCtlgSlotComponent, PlayerInpCtlgSerComponent),
+ * the start of a host player id the text row wire_names.seat_prefix (PlayerInpCtlgIdntComponent).
  *
  * THE WALKING SPEED RIDES IN THE SPAWN FRAME, not in a second lever afterwards. A player that is
  * spawned to walk has to be walking from its first tick, and a follow-up frame would leave a
@@ -312,9 +145,6 @@ constexpr float PLR_AC_MAX_INVENTORY_RATE   = 15.0f;  // Max plausible inventory
  * nobody could tell from a defect. A zero speed is the plain "spawn and stand" the coordinate
  * spawn is, so the field extends the frame without changing what a caller without speed means.
  */
-constexpr uint32_t PLR_SPW_FRAME_SZ         = 77u; // 1 type + 64 player_id + 4 x + 4 z + 4 speed
-constexpr uint32_t PLR_SPW_PLAYER_ID_OFF    = 1u;  // player_id:char[64] offset (after the type byte)
-constexpr uint32_t PLR_SPW_PLAYER_ID_LEN    = 64u; // player_id fixed field length (matches PlayerReqSpwnComponent.player_id[64])
 
 /**
  * FNV-1a (64 bit) for the player index in PlayerLifeSpwnSystem.
@@ -328,54 +158,16 @@ constexpr uint32_t PLR_SPW_PLAYER_ID_LEN    = 64u; // player_id fixed field leng
  */
 constexpr uint64_t PLR_ID_FNV_OFFSET        = 14695981039346656037ull; // FNV-1a 64 offset basis
 constexpr uint64_t PLR_ID_FNV_PRIME         = 1099511628211ull;        // FNV-1a 64 prime
-constexpr uint32_t PLR_SPW_X_OFF            = 65u; // spawn x:f32 offset
-constexpr uint32_t PLR_SPW_Z_OFF            = 69u; // spawn z:f32 offset
-constexpr uint32_t PLR_SPW_SPEED_OFF        = 73u; // roam speed:f32 offset (0 = spawn and stand)
-constexpr uint32_t PLR_SPW_RCV_BATCH_MAX    = 32u; // max spawn frames drained per tick (bounded)
-constexpr float    PLR_SPW_SPEED_NONE       = 0.0f;// speed value that means "no errand, just stand"
-constexpr const char* PLR_HUB_SPWN_SEAT_PREFIX = "seat-"; // player_id of a host entry (HUB_PLR_SPWN_REQ): this prefix, then the seat in decimal
-constexpr uint32_t PLR_HUB_SLOT_MIN         = 0u;        // lowest seat filed as PLR_SEAT; seat 0 is the host itself (range of PLR_SEAT in hub_metrics.json)
-constexpr uint32_t PLR_HUB_SLOT_LIMIT       = 16777216u; // first seat a float hub value no longer carries exactly (2^24, ARCH_ASE_CODEGEN_NET 7.6); PLR_SEAT stays below it
 
 /**
  * SESSION INDEX REGISTER (PlayerHubSessRegSystem)
  *
  * Hub v2.0 has no iteration API, so live players are addressed through registered index slots:
  * PLR_ACTIVE_COUNT (GLOBAL) says how many are live, the owner of slot i is the hash of
- * "PLR_ACTIVE_<i>", and PLR_OWNER read at that owner yields the player entity id. The slot bound
- * is a WIRE CONTRACT with the consumers - it must not exceed what they walk per pass
- * (ase-terrain TRN_OBS_SES_SLOT_MAX, terrain/types.hpp:208); a larger value here would publish
- * slots that no consumer ever reads. L3 modules may not include each other, so the bound is
- * restated rather than shared.
+ * "PLR_ACTIVE_<i>", and PLR_OWNER read at that owner yields the player entity id. The slot bound, the room of
+ * a key and the digits of a slot are the catalog rows of session_index (PlayerInpCtlgSessComponent); the slot
+ * bound is a WIRE CONTRACT with the consumers - it must not exceed what they walk per pass.
  */
-constexpr uint32_t PLR_SESS_SLOT_MAX        = 256u; // max published PLR_ACTIVE_<i> index slots
-constexpr uint32_t PLR_SESS_KEY_MAX         = 32u;  // char[N] capacity of a built "PLR_ACTIVE_<i>" key
-constexpr uint32_t PLR_SESS_DIGIT_MAX       = 10u;  // decimal digits a uint32 slot index can carry
-
-/**
- * THE AREA BOUNDARY (PlayerSimBndySystem, usecase:101612 - keep figure in loaded area)
- *
- * The edges are a value of the loaded ase-gis raster (HUB_GIS_GRND on the figure, PlayerInpGrndComponent); the
- * module adds only the margin the figure keeps from a chunk border, so the body never leans over the loaded ground.
- */
-constexpr float PLR_AREA_EDGE_M             = 0.35f; // margin in metres the figure keeps from a border of the loaded raster
-constexpr float PLR_AREA_RIM_M              = 0.01f; // band in metres inside a border in which a figure stands on the rim
-
-/**
- * THE WALK FRAME (PlayerSimWalkSystem, usecase:101588 - move player figure over ground)
- *
- * A figure files its place with ase-physics relative to a frame (PlayerStaFrmComponent): the centre and level
- * of its area plate, or the corner of a chunk when it walks unbound. An unbound frame is laid again when the
- * figure has walked this many chunks away from its corner on either axis, so the float place physics carries
- * stays within a few chunk edges of zero and keeps its precision.
- */
-constexpr int32_t PLR_WALK_FRAME_REACH_CHUNKS = 1;   // chunks an unbound figure walks from its frame corner before the frame is laid again
-
-/**
- * DEFAULT VALUES - CAMERA/VIEW
- * Camera and view parameters.
- */
-constexpr float MOVEMENT_DEFAULT_EYE_HEIGHT = 1.0f;  // Eye height (m)
 
 /**
  * ABBREVIATIONS (Documentation)
@@ -399,5 +191,44 @@ constexpr float MOVEMENT_DEFAULT_EYE_HEIGHT = 1.0f;  // Eye height (m)
  * BINDING IS NOT THIS TABLE but tools/ase-forge/ase-validator/ecs_validator/data/taxonomy/_index.json
  * and the category files under it; this table is a reading aid.
  */
+
+/**
+ * THE CATALOG data/player_catalog.json AND ITS SCHEMA data/player_catalog.schema.json (usecase:101588 - move player
+ * figure over ground; usecase:101557 - receive a spawn request). PlayerIniSystem reads the catalog once at the start
+ * through the one file edge of the star (hub::read_data_file) and lays one buffer entity per row under the hash of its
+ * table and its place in it; the characters of a text row go to the catalog index under their hash. PlayerCtlgPinSystem
+ * reads the schema and pins every place it names: the name, the fixed text, the bounds of the number. PlayerCtlgJdgSystem
+ * judges the whole file against these pins and the order across rows, lays a sound catalog as PlayerDatNumComponent and
+ * PlayerDatTxtComponent and drops a faulty one whole. Every value of a row stands in the catalog only. This block holds
+ * the paths, the room of the reading and the bits the reading sets, never a value, a size or a count of the catalog.
+ */
+constexpr const char* PLY_CTLG_PATH = "modules/ase-player/data/player_catalog.json";
+constexpr const char* PlyCtlgPath = PLY_CTLG_PATH;  // catalog, relative to the ASE root
+constexpr const char* PLY_CTLG_SCHEMA_PATH = "modules/ase-player/data/player_catalog.schema.json";
+constexpr const char* PlyCtlgSchemaPath = PLY_CTLG_SCHEMA_PATH;  // schema of the catalog, relative to the ASE root
+constexpr uint32_t PLY_CTLG_ARENA_BYTES = 262144u;  // arena in registry.ctx() while the catalog or its schema is read, 256 KB (the reader's room, the schema is about 64 KB)
+constexpr uint32_t PLY_CTLG_ROW_MAX = 12u;  // most rows one table holds
+constexpr uint32_t PLY_CTLG_FLD_KEY = 1u << 0;  // field mask bit: row name found
+constexpr uint32_t PLY_CTLG_FLD_VAL = 1u << 1;  // field mask bit: number of the row found
+constexpr uint32_t PLY_CTLG_FLD_ALL = PLY_CTLG_FLD_KEY | PLY_CTLG_FLD_VAL;  // every field of a row found
+constexpr uint32_t PLY_CTLG_FLD_TXT = 1u << 2;   // field mask bit: text of the row found
+constexpr uint32_t PLY_CTLG_FLD_PIN = 1u << 3;   // field mask bit: the schema pinned the place of the row
+constexpr uint32_t PLY_CTLG_FLD_RULE = 1u << 4;  // field mask bit: the schema set the bounds of the number
+constexpr uint32_t PLY_CTLG_FLD_NUM_ALL = PLY_CTLG_FLD_KEY | PLY_CTLG_FLD_VAL | PLY_CTLG_FLD_PIN | PLY_CTLG_FLD_RULE;  // a whole number row
+constexpr uint32_t PLY_CTLG_FLD_TXT_ALL = PLY_CTLG_FLD_KEY | PLY_CTLG_FLD_TXT | PLY_CTLG_FLD_PIN;  // a whole text row
+constexpr uint32_t PLY_CTLG_SPEC_LO = 1u << 0;       // bound bit of a number place: the schema sets a minimum
+constexpr uint32_t PLY_CTLG_SPEC_LO_OPEN = 1u << 1;  // bound bit: the minimum is exclusive (exclusiveMinimum)
+constexpr uint32_t PLY_CTLG_SPEC_HI = 1u << 2;       // bound bit: the schema sets a maximum
+constexpr uint32_t PLY_CTLG_SPEC_EXACT = 1u << 3;    // bound bit: the schema fixes the number (const)
+constexpr uint32_t PLR_CTLG_HEX_PREFIX = 2u;   // characters of "0x" in front of the digits of a hex word
+constexpr uint32_t PLR_CTLG_HEX_DIGITS = 8u;   // hex digits of a 32-bit word
+constexpr uint32_t PLR_CTLG_HEX_SHIFT = 4u;    // bits one hex digit carries
+constexpr uint32_t PLR_CTLG_HEX_LETTER = 10u;  // value of the hex digit a
+constexpr uint32_t PLR_CTLG_HEX_NONE = 16u;    // value of a character that is no hex digit
+constexpr uint32_t PLY_CTLG_SESS_KEY_PREFIX_LEN = 11u;  // characters of PLR_ACTIVE_ in front of the digits of a session index key
+constexpr uint32_t PLY_CTLG_FLOAT_BYTES = 4u;           // bytes of one float field of the spawn frame
+constexpr uint32_t PLY_ROW_STA_DEAD = 68u;  // place of dead in state_values
+constexpr uint32_t PLY_ROW_NAME_CHANNEL_SPAWN = 69u;  // place of channel_spawn in wire_names
+constexpr uint32_t PLY_ROW_NAME_CHANNEL_STATE = 70u;  // place of channel_state in wire_names
 
 }  // namespace ase::player

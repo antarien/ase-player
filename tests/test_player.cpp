@@ -103,6 +103,19 @@
 #include <ase/player/components/request/player_req_spwn_res_comp.hpp>
 #include <ase/player/components/state/player_sta_slot_comp.hpp>
 #include <ase/player/components/tag/player_slot_pnd_tag.hpp>
+// The shipped catalog through the real chain: every number a case checks against is a row of data/player_catalog.json
+#include <ase/player/components/data/player_dat_num_comp.hpp>
+#include <ase/player/resource/player_ctlg_idx_resource_manager.hpp>
+#include <ase/player/systems/initialization/player_ini_sys.hpp>
+#include <ase/player/systems/initialization/player_ctlg_pin_sys.hpp>
+#include <ase/player/systems/initialization/player_ctlg_jdg_sys.hpp>
+#include <ase/player/systems/initialization/player_ctlg_idx_sys.hpp>
+#include <ase/player/systems/sync/player_ctlg_gear_syn_sys.hpp>
+#include <ase/player/systems/sync/player_ctlg_body_syn_sys.hpp>
+#include <ase/player/systems/sync/player_ctlg_acc_syn_sys.hpp>
+#include <ase/player/systems/sync/player_ctlg_frm_syn_sys.hpp>
+#include <ase/player/systems/sync/player_ctlg_cmb_syn_sys.hpp>
+#include <ase/player/systems/sync/player_ctlg_roam_syn_sys.hpp>
 #include <ase/math/math.hpp>
 #include <ase/hub/api.hpp>
 #include <entt/core/hashed_string.hpp>
@@ -136,8 +149,13 @@ constexpr float TEST_CHUNK_EDGE_M = 32.0f;
  * the manager. Without it every player system that splits world metres finds no edge and leaves
  * the pass, and the spawn request stays unanswered.
  */
+void lay_player_catalog(ase::ecs::Registry& registry);
+
 void lay_chunk_edge(ase::ecs::Registry& registry) {
     using namespace entt::literals;
+    // The manager row carries the catalog as the server lays it in Initialization: every system under test reads
+    // its gears, its area margin, its state values and its seat bounds there and leaves the pass without them.
+    lay_player_catalog(registry);
     bool has_mgr = false;
     for (auto mgr : registry.view<PlayerMgrTag>()) {
         (void)mgr;
@@ -149,6 +167,71 @@ void lay_chunk_edge(ase::ecs::Registry& registry) {
     hub::set(registry, hub::GLOBAL, "TER_CONST_CHUNK_SIZE"_hs, TEST_CHUNK_EDGE_M);
     PlayerChnkCnstSynSystem edge_sync;
     edge_sync.tick(registry, 0.0f);
+}
+
+/**
+ * The shipped catalog laid as the module lays it: PlayerIniSystem reads data/player_catalog.json, the pins, the
+ * judgment and the index follow, and the gear, body and anticheat syncs lay the rows on the manager that the systems
+ * under test read. Every number a case checks against comes from these rows (player_row), never from a constant of
+ * the source: the file is the one place of the gears, the gait scale, the area margin and the state values.
+ */
+void lay_player_catalog(ase::ecs::Registry& registry) {
+    if (registry.ctx().find<PlayerCtlgIdxResourceManager>() != nullptr) {
+        return;  // laid once per registry: a second chain would lay every row twice
+    }
+    bool has_mgr = false;
+    for (auto mgr : registry.view<PlayerMgrTag>()) {
+        (void)mgr;
+        has_mgr = true;
+    }
+    if (!has_mgr) {
+        registry.emplace<PlayerMgrTag>(registry.create());
+    }
+    PlayerIniSystem ini;
+    PlayerCtlgPinSystem pin;
+    PlayerCtlgJdgSystem jdg;
+    PlayerCtlgIdxSystem idx;
+    ini.on_start(registry);
+    pin.on_start(registry);
+    jdg.on_start(registry);
+    idx.on_start(registry);
+    for (uint32_t pass = 0u; pass < 2u; ++pass) {
+        ini.tick(registry, 1.0f);
+        pin.tick(registry, 1.0f);
+        jdg.tick(registry, 1.0f);
+        idx.tick(registry, 1.0f);
+    }
+    PlayerCtlgGearSynSystem gear;
+    PlayerCtlgBodySynSystem body;
+    PlayerCtlgAccSynSystem acc;
+    PlayerCtlgFrmSynSystem frm;
+    PlayerCtlgCmbSynSystem cmb;
+    PlayerCtlgRoamSynSystem roam;
+    gear.on_start(registry);
+    body.on_start(registry);
+    acc.on_start(registry);
+    frm.on_start(registry);
+    cmb.on_start(registry);
+    roam.on_start(registry);
+    gear.tick(registry, 1.0f);
+    body.tick(registry, 1.0f);
+    acc.tick(registry, 1.0f);
+    frm.tick(registry, 1.0f);
+    cmb.tick(registry, 1.0f);
+    roam.tick(registry, 1.0f);
+}
+
+/** The number of the catalog row at table and key; NaN when the registry holds no such row, so every check fails. */
+float player_row(ase::ecs::Registry& registry, const char* table, const char* key) {
+    const auto* index = registry.ctx().find<PlayerCtlgIdxResourceManager>();
+    if (index == nullptr) {
+        return std::nanf("");
+    }
+    const auto row = static_cast<ase::ecs::Entity>(
+        index->get_row(static_cast<uint32_t>(entt::hashed_string::value(table)),
+                       static_cast<uint32_t>(entt::hashed_string::value(key))));
+    const auto* number = registry.valid(row) ? registry.try_get<PlayerDatNumComponent>(row) : nullptr;
+    return number != nullptr ? number->value : std::nanf("");
 }
 
 /**
@@ -269,19 +352,28 @@ void answer_as_physics(ase::ecs::Registry& registry, ase::ecs::Entity figure, fl
 }  // anonymous namespace
 
 /**
- * CONSTANTS, DECIDED WHILE BUILDING
+ * THE GEARS AND THE STATE VALUES, FROM THE SHIPPED CATALOG
  *
- * Every value on both sides is constexpr, so a changed constant breaks the build at the line that
- * names it, instead of at a run nobody may make.
+ * The gears and the state values are rows of data/player_catalog.json (movement_gears, state_values), laid by the
+ * real start chain: a gear order the file breaks, or a state value it moves, turns this case red at the run.
  */
 
-static_assert(MOVEMENT_DEFAULT_WALK_SPEED > 0.0f);
-static_assert(MOVEMENT_DEFAULT_RUN_SPEED > MOVEMENT_DEFAULT_WALK_SPEED);
-static_assert(MOVEMENT_DEFAULT_JUMP_IMPULSE > 0.0f);
-
-static_assert(PLAYER_STATE_GROUND == 0);
-static_assert(PLAYER_STATE_JUMPING == 3);
-static_assert(PLAYER_STATE_FALLING == 4);
+TEST_CASE("usecase:101588: the shipped gears climb and the state values stand where the wire carries them") {
+    ase::ecs::Registry registry;
+    lay_player_catalog(registry);
+    const float walk = player_row(registry, "movement_gears", "walk_mps");
+    const float run = player_row(registry, "movement_gears", "run_mps");
+    // RED when: a gear row is missing or the walking gear stands still - every figure would ask no pace.
+    CHECK(walk > 0.0f);
+    // RED when: the running gear is no faster than the walking gear - the sprint level would slow the figure down.
+    CHECK(run > walk);
+    // RED when: the jump row is missing or pushes nothing - a jump request would lift no body.
+    CHECK(player_row(registry, "movement_gears", "jump_impulse") > 0.0f);
+    // RED when: a state value moves - the client reads ground 0, jumping 3 and falling 4 off the state row.
+    CHECK(player_row(registry, "state_values", "ground") == doctest::Approx(0.0f));
+    CHECK(player_row(registry, "state_values", "jumping") == doctest::Approx(3.0f));
+    CHECK(player_row(registry, "state_values", "falling") == doctest::Approx(4.0f));
+}
 
 /**
  * COMPONENT TESTS, AT RUNTIME
@@ -331,8 +423,8 @@ TEST_CASE("player components hold the values written into them") {
 
     // Add PlayerStaStsComponent
     auto& state = registry.emplace<PlayerStaStsComponent>(entity);
-    state.sts = PLAYER_STATE_FALLING;
-    CHECK(state.sts == PLAYER_STATE_FALLING);
+    state.sts = 4u;  // any state number: the component holds what it is given
+    CHECK(state.sts == 4u);
 
     // Add PlayerStaChkComponent
     auto& chunk = registry.emplace<PlayerStaChkComponent>(entity);
@@ -727,26 +819,29 @@ TEST_CASE("usecase:101588: the pace is the speed of the whole stick, whatever sh
     auto& wish = registry.emplace<PlayerStaVelWishComponent>(figure);
     registry.emplace<PlayerStaPhysComponent>(figure);
     PlayerCtrlMovSystem legs;
+    lay_player_catalog(registry);
+    const float walk = player_row(registry, "movement_gears", "walk_mps");
+    const float run = player_row(registry, "movement_gears", "run_mps");
 
     // RED when: the pace is the speed of the stick. A quarter stick asks a quarter of the walk, its pace stays whole.
     input.inp_fwd = 0.25f;
     legs.tick(registry, 0.0f);
-    CHECK(wish.vz == doctest::Approx(-0.25f * MOVEMENT_DEFAULT_WALK_SPEED));
-    CHECK(wish.pace == doctest::Approx(MOVEMENT_DEFAULT_WALK_SPEED));
+    CHECK(wish.vz == doctest::Approx(-0.25f * walk));
+    CHECK(wish.pace == doctest::Approx(walk));
 
     // RED when: the pace leaves the figure as it stands still - a reader would take the rest for a figure without legs.
     input.inp_fwd = 0.0f;
     legs.tick(registry, 0.0f);
     CHECK(wish.vz == doctest::Approx(0.0f));
-    CHECK(wish.pace == doctest::Approx(MOVEMENT_DEFAULT_WALK_SPEED));
+    CHECK(wish.pace == doctest::Approx(walk));
 
     // RED when: sprint or the slow of the combat star is missing in the pace the AI eases off by.
     input.inp_fwd = 1.0f;
     input.inp_sprint = 1.0f;
     combat.slow_intensity = 0.5f;
     legs.tick(registry, 0.0f);
-    CHECK(wish.pace == doctest::Approx(0.5f * MOVEMENT_DEFAULT_RUN_SPEED));
-    CHECK(wish.vz == doctest::Approx(-0.5f * MOVEMENT_DEFAULT_RUN_SPEED));
+    CHECK(wish.pace == doctest::Approx(0.5f * run));
+    CHECK(wish.vz == doctest::Approx(-0.5f * run));
 }
 
 TEST_CASE("usecase:101588: the sprint is a level, every share of it asks its own pace between walk and run") {
@@ -759,26 +854,29 @@ TEST_CASE("usecase:101588: the sprint is a level, every share of it asks its own
     auto& wish = registry.emplace<PlayerStaVelWishComponent>(figure);
     registry.emplace<PlayerStaPhysComponent>(figure);
     PlayerCtrlMovSystem legs;
-    const float gap = MOVEMENT_DEFAULT_RUN_SPEED - MOVEMENT_DEFAULT_WALK_SPEED;
+    lay_player_catalog(registry);
+    const float walk = player_row(registry, "movement_gears", "walk_mps");
+    const float run = player_row(registry, "movement_gears", "run_mps");
+    const float gap = run - walk;
     input.inp_fwd = 1.0f;
 
     // RED when: the sprint is a switch at one half (B0943). A thumb a quarter past the walk border asked the walk,
     // one a hair past the half the whole run: the figure jumped from 4 to 8 m/s between two frames.
     input.inp_sprint = 0.25f;
     legs.tick(registry, 0.0f);
-    CHECK(wish.pace == doctest::Approx(MOVEMENT_DEFAULT_WALK_SPEED + 0.25f * gap));
-    CHECK(wish.vz == doctest::Approx(-(MOVEMENT_DEFAULT_WALK_SPEED + 0.25f * gap)));
+    CHECK(wish.pace == doctest::Approx(walk + 0.25f * gap));
+    CHECK(wish.vz == doctest::Approx(-(walk + 0.25f * gap)));
     input.inp_sprint = 0.75f;
     legs.tick(registry, 0.0f);
-    CHECK(wish.pace == doctest::Approx(MOVEMENT_DEFAULT_WALK_SPEED + 0.75f * gap));
+    CHECK(wish.pace == doctest::Approx(walk + 0.75f * gap));
 
     // RED when: the two ends move. The AI, the errand walker and the web route send 0 and 1 and get the two speeds.
     input.inp_sprint = 0.0f;
     legs.tick(registry, 0.0f);
-    CHECK(wish.pace == doctest::Approx(MOVEMENT_DEFAULT_WALK_SPEED));
+    CHECK(wish.pace == doctest::Approx(walk));
     input.inp_sprint = 1.0f;
     legs.tick(registry, 0.0f);
-    CHECK(wish.pace == doctest::Approx(MOVEMENT_DEFAULT_RUN_SPEED));
+    CHECK(wish.pace == doctest::Approx(run));
 
 }
 
@@ -815,8 +913,9 @@ TEST_CASE("usecase:101588: a walking figure turns to the way it walks, on the sh
     auto& input = registry.emplace<PlayerInpExtComponent>(figure);
     auto& camera = registry.emplace<PlayerInpCamComponent>(figure);
     PlayerCtrlInpSystem inp;
+    lay_player_catalog(registry);
     const float dt = 1.0f / 30.0f;
-    const float share = 1.0f - math::exp(-MOVEMENT_DEFAULT_TURN_SPEED * dt);
+    const float share = 1.0f - math::exp(-player_row(registry, "movement_gears", "turn_rate") * dt);
 
     // RED when: the heading of a walk to the side stays on the camera (B0943). The stick to the right walks the
     // figure along +x (PlayerCtrlMovSystem STEP 4), whose course is -PI/2; a forward gait drawn crabbing sideways.
@@ -888,6 +987,14 @@ TEST_CASE("the gait follows the horizontal speed: one tag per figure, moved when
     registry.emplace<PlayerStaIdntComponent>(entity);
     auto& vel = registry.emplace<PlayerStaVelComponent>(entity);
     PlayerStaGaitSystem gait;
+    lay_player_catalog(registry);
+    // The two bounds of the bands, from the rows the gait system reads: the stand bound is movement_gears.min_speed,
+    // the walk bound lies at the share gait_scale.gear_midpoint between the walking and the running gear.
+    const float stand_max = player_row(registry, "movement_gears", "min_speed");
+    const float walk_gear = player_row(registry, "movement_gears", "walk_mps");
+    const float walk_max =
+        walk_gear + player_row(registry, "gait_scale", "gear_midpoint") *
+                        (player_row(registry, "movement_gears", "run_mps") - walk_gear);
 
     // RED when: a resting figure gets no gait tag, or two.
     vel.vx = 0.0f;
@@ -896,8 +1003,9 @@ TEST_CASE("the gait follows the horizontal speed: one tag per figure, moved when
     CHECK(registry.all_of<PlayerGaitStndTag>(entity));
     CHECK_FALSE(registry.any_of<PlayerGaitWalkTag, PlayerGaitRunTag>(entity));
 
-    // |v| = 3 m/s lies in the walking band.
-    vel.vx = 3.0f;
+    // the walking gear lies in the walking band (PLAN_ASE_VIVARIUM_LANDSCAPE step 3: walk 1.4, run 3.5 m/s, walk bound
+    // midway at 2.45 m/s; the old 3 m/s of the 4 / 8 m/s gears is a run now).
+    vel.vx = player_row(registry, "movement_gears", "walk_mps");
     gait.tick(registry, 0.0f);
     CHECK(registry.all_of<PlayerGaitWalkTag>(entity));
     CHECK_FALSE(registry.any_of<PlayerGaitStndTag, PlayerGaitRunTag>(entity));
@@ -915,14 +1023,14 @@ TEST_CASE("the gait follows the horizontal speed: one tag per figure, moved when
     CHECK_FALSE(registry.any_of<PlayerGaitStndTag, PlayerGaitWalkTag>(entity));
 
     // RED when: a bound belongs to two bands - the figure would flip tags tick after tick.
-    vel.vx = PLAYER_GAIT_WALK_SPEED_MAX;
+    vel.vx = walk_max;
     vel.vz = 0.0f;
     gait.tick(registry, 0.0f);
     gait.tick(registry, 0.0f);
     CHECK(registry.all_of<PlayerGaitWalkTag>(entity));
     CHECK_FALSE(registry.any_of<PlayerGaitStndTag, PlayerGaitRunTag>(entity));
 
-    vel.vx = PLAYER_GAIT_STND_SPEED_MAX;
+    vel.vx = stand_max;
     gait.tick(registry, 0.0f);
     gait.tick(registry, 0.0f);
     CHECK(registry.all_of<PlayerGaitWalkTag>(entity));
@@ -941,42 +1049,51 @@ TEST_CASE("the place between the gears follows the speed, so the clips of the ho
     registry.emplace<PlayerStaIdntComponent>(entity);
     auto& vel = registry.emplace<PlayerStaVelComponent>(entity);
     PlayerStaGaitSystem gait;
+    lay_player_catalog(registry);
+    const float walk = player_row(registry, "movement_gears", "walk_mps");
+    const float run = player_row(registry, "movement_gears", "run_mps");
+    const float point_stand = player_row(registry, "gait_scale", "stand");
+    const float point_walk = player_row(registry, "gait_scale", "walk");
+    const float point_run = player_row(registry, "gait_scale", "run");
+    const float stand_max = player_row(registry, "movement_gears", "min_speed");
+    const float walk_max = walk + player_row(registry, "gait_scale", "gear_midpoint") * (run - walk);
 
     // RED-WHEN: PlayerStaGaitSystem lays no PlayerStaGaitComponent, or lays the point of the gait tag instead of
     // the place of the speed - half the walking gear would then show the full walking stride (pos 1, not 0.5).
-    vel.vx = 0.5f * MOVEMENT_DEFAULT_WALK_SPEED;
+    vel.vx = 0.5f * walk;
     gait.tick(registry, 0.0f);
     REQUIRE(registry.all_of<PlayerStaGaitComponent>(entity));
-    CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(0.5f * PLR_GAIT_POS_WALK));
+    CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(0.5f * point_walk));
 
     // The walking gear is the walk point, whatever the axis split of the speed.
-    vel.vx = 0.6f * MOVEMENT_DEFAULT_WALK_SPEED;
-    vel.vz = 0.8f * MOVEMENT_DEFAULT_WALK_SPEED;
+    vel.vx = 0.6f * walk;
+    vel.vz = 0.8f * walk;
     gait.tick(registry, 0.0f);
-    CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(PLR_GAIT_POS_WALK));
+    CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(point_walk));
 
     // RED-WHEN: the place jumps with the tag at the walk bound - just below and just above it lie side by side.
-    vel.vx = PLAYER_GAIT_WALK_SPEED_MAX;
+    vel.vx = walk_max;
     vel.vz = 0.0f;
     gait.tick(registry, 0.0f);
     CHECK(registry.get<PlayerStaGaitComponent>(entity).pos ==
-          doctest::Approx(0.5f * (PLR_GAIT_POS_WALK + PLR_GAIT_POS_RUN)));
+          doctest::Approx(0.5f * (point_walk + point_run)));
 
     // The running gear is the run point; the vertical speed never counts.
-    vel.vx = MOVEMENT_DEFAULT_RUN_SPEED;
+    vel.vx = run;
     vel.vy = -20.0f;
     gait.tick(registry, 0.0f);
-    CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(PLR_GAIT_POS_RUN));
+    CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(point_run));
 
     // RED-WHEN: a rest of speed below the standing band, the speed a braked body keeps, places it off the stand point.
-    vel.vx = 0.5f * PLAYER_GAIT_STND_SPEED_MAX;
+    vel.vx = 0.5f * stand_max;
     gait.tick(registry, 0.0f);
-    CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(PLR_GAIT_POS_STND));
+    CHECK(registry.get<PlayerStaGaitComponent>(entity).pos == doctest::Approx(point_stand));
 }
 
 TEST_CASE("the motion row states course, horizontal velocity and exactly one gait mark of a figure") {
     using namespace entt::literals;
     ase::ecs::Registry registry;
+    lay_player_catalog(registry);
     auto figure = registry.create();
     registry.emplace<PlayerSpndTag>(figure);
     registry.emplace<PlayerStaIdntComponent>(figure);
@@ -997,13 +1114,14 @@ TEST_CASE("the motion row states course, horizontal velocity and exactly one gai
     CHECK_FALSE(hub::row_has(registry, figure, "HUB_PLR_GAIT_RUN"_hs));
 
     // RED when: the axes are not exchanged - the star's horizontal pair is (vx, vz), vy is height.
-    vel.vx = 2.0f;
+    // |(1.0, 0.75)| = 1.25 m/s walks under the landscape walk bound 2.45 m/s (PLAN_ASE_VIVARIUM_LANDSCAPE step 3).
+    vel.vx = 1.0f;
     vel.vy = -9.0f;
-    vel.vz = 1.5f;
+    vel.vz = 0.75f;
     gait.tick(registry, 0.0f);
     motion.tick(registry, 0.0f);
-    CHECK(hub::get_f64(registry, owner, "HUB_PLR_MOTN_VEL_X"_hs, 0.0) == doctest::Approx(2.0));
-    CHECK(hub::get_f64(registry, owner, "HUB_PLR_MOTN_VEL_Y"_hs, 0.0) == doctest::Approx(1.5));
+    CHECK(hub::get_f64(registry, owner, "HUB_PLR_MOTN_VEL_X"_hs, 0.0) == doctest::Approx(1.0));
+    CHECK(hub::get_f64(registry, owner, "HUB_PLR_MOTN_VEL_Y"_hs, 0.0) == doctest::Approx(0.75));
 
     // RED when: the previous gait mark stays - the host would see two gaits on one figure.
     CHECK(hub::row_has(registry, figure, "HUB_PLR_GAIT_WALK"_hs));
@@ -1145,6 +1263,8 @@ TEST_CASE("the rim sets a figure back inside the chunk borders of its loaded ras
     // around the body (CAUSA_ASE_GIS B0541): each axis is held on its own between two chunk borders.
     ase::ecs::Registry registry;
     lay_chunk_edge(registry);
+    lay_player_catalog(registry);
+    const float edge = player_row(registry, "area_and_water", "area_edge_m");  // the margin the rim keeps
     auto figure = registry.create();
     auto& grnd = registry.emplace<PlayerInpGrndComponent>(figure);
     auto& pos = registry.emplace<PlayerStaPosComponent>(figure);
@@ -1177,7 +1297,7 @@ TEST_CASE("the rim sets a figure back inside the chunk borders of its loaded ras
     pos.local_x = 8.0f;
     rim.tick(registry, 0.0f);
     CHECK(pos.chunk_x == 0);
-    CHECK(pos.local_x == doctest::Approx(TEST_CHUNK_EDGE_M - PLR_AREA_EDGE_M));
+    CHECK(pos.local_x == doctest::Approx(TEST_CHUNK_EDGE_M - edge));
     CHECK(pos.chunk_z == 0);
     CHECK(pos.local_z == doctest::Approx(5.0f));
     // RED when: the whole velocity goes - the figure would stick to the rim instead of sliding along it.
@@ -1208,7 +1328,7 @@ TEST_CASE("the rim sets a figure back inside the chunk borders of its loaded ras
     pos.local_z = 5.0f;
     rim.tick(registry, 0.0f);
     CHECK(pos.chunk_x == -1);
-    CHECK(pos.local_x == doctest::Approx(PLR_AREA_EDGE_M));
+    CHECK(pos.local_x == doctest::Approx(edge));
     CHECK(pos.local_x >= 0.0f);
     CHECK(pos.local_x < TEST_CHUNK_EDGE_M);
     CHECK(pos.local_z == doctest::Approx(5.0f));
@@ -1226,17 +1346,19 @@ TEST_CASE("the rim sets a figure back inside the chunk borders of its loaded ras
 
 TEST_CASE("the rim box stands where the glass of ase-physics holds a capsule wider than the edge margin") {
     // usecase:101612 - keep figure in loaded area. PhysicsWalkBndySystem holds the centre of the capsule one radius
-    // inside the edge; with a radius above PLR_AREA_EDGE_M the box must move in by the radius, or it never trips and
-    // the figure reports the speed of a run the held body does not make (register B0915).
+    // inside the edge; with a radius above the catalog margin area_edge_m the box must move in by the radius, or it
+    // never trips and the figure reports the speed of a run the held body does not make (register B0915).
     ase::ecs::Registry registry;
     lay_chunk_edge(registry);
+    lay_player_catalog(registry);
+    const float edge = player_row(registry, "area_and_water", "area_edge_m");  // the margin the rim keeps
     auto figure = registry.create();
     auto& grnd = registry.emplace<PlayerInpGrndComponent>(figure);
     auto& pos = registry.emplace<PlayerStaPosComponent>(figure);
     auto& vel = registry.emplace<PlayerStaVelComponent>(figure);
     auto& wish = registry.emplace<PlayerStaVelWishComponent>(figure);
     registry.emplace<PlayerStaPhysComponent>(figure);
-    const float radius = PLR_AREA_EDGE_M + 0.136f;  // the shoulder radius of the vivarium rig, wider than the margin
+    const float radius = edge + 0.136f;  // the shoulder radius of the vivarium rig, wider than the margin
     grnd.west = 0.0f;
     grnd.east = TEST_CHUNK_EDGE_M;
     grnd.south = 0.0f;
@@ -1245,7 +1367,7 @@ TEST_CASE("the rim box stands where the glass of ase-physics holds a capsule wid
     PlayerSimBndySystem rim;
 
     // The glass holds the body at north minus the radius; this frame's run moved the place a step beyond it.
-    // RED when the box keeps PLR_AREA_EDGE_M: the place lies inside that box, nothing is set back, the speed stays.
+    // RED when the box keeps the margin: the place lies inside that box, nothing is set back, the speed stays.
     pos.chunk_x = 0;
     pos.local_x = 5.0f;
     pos.chunk_z = 0;
@@ -1261,13 +1383,13 @@ TEST_CASE("the rim box stands where the glass of ase-physics holds a capsule wid
     CHECK(registry.all_of<PlayerAreaBndyTag>(figure));
 
     // RED when: a radius under the margin narrows the box - the edge margin stays the least distance from the rim.
-    grnd.radius = PLR_AREA_EDGE_M * 0.5f;
+    grnd.radius = edge * 0.5f;
     pos.chunk_z = 1;
     pos.local_z = 1.0f;
     vel.vz = 2.0f;
     rim.tick(registry, 0.0f);
     CHECK(pos.chunk_z == 0);
-    CHECK(pos.local_z == doctest::Approx(TEST_CHUNK_EDGE_M - PLR_AREA_EDGE_M));
+    CHECK(pos.local_z == doctest::Approx(TEST_CHUNK_EDGE_M - edge));
 }
 
 TEST_CASE("the rim state stands on the figure while it is set back and reaches the star as HUB_PLR_MOTN_BNDY") {
@@ -1455,8 +1577,9 @@ TEST_CASE("a turn row of the host becomes one turn input per row and is released
 TEST_CASE("a standing figure turns out its open course at the turn speed and wraps the heading") {
     ecs::Registry registry;
     PlayerCtrlTurnSystem turn;
+    lay_player_catalog(registry);
     // One tick turns at most half a radian.
-    const float dt = 0.5f / MOVEMENT_DEFAULT_TURN_SPEED;
+    const float dt = 0.5f / player_row(registry, "movement_gears", "turn_rate");
 
     const ecs::Entity figure = registry.create();
     auto& heading = registry.emplace<PlayerStaYawComponent>(figure);
@@ -1514,7 +1637,8 @@ TEST_CASE("a standing figure turns out its open course at the turn speed and wra
 TEST_CASE("a walking figure keeps the heading of the camera and drops its open course") {
     ecs::Registry registry;
     PlayerCtrlTurnSystem turn;
-    const float dt = 0.5f / MOVEMENT_DEFAULT_TURN_SPEED;
+    lay_player_catalog(registry);
+    const float dt = 0.5f / player_row(registry, "movement_gears", "turn_rate");
 
     const ecs::Entity figure = registry.create();
     registry.emplace<PlayerStaYawComponent>(figure).yaw = 1.0f;
@@ -1553,7 +1677,8 @@ TEST_CASE("fig.turn end to end: a turn row of the host turns the figure through 
     ecs::Registry registry;
     PlayerHubTurnSystem hub_turn;
     PlayerCtrlTurnSystem turn;
-    const float dt = 0.5f / MOVEMENT_DEFAULT_TURN_SPEED;
+    lay_player_catalog(registry);
+    const float dt = 0.5f / player_row(registry, "movement_gears", "turn_rate");
 
     const ecs::Entity figure = registry.create();
     registry.emplace<PlayerStaYawComponent>(figure).yaw = 0.5f;
@@ -1584,6 +1709,8 @@ TEST_CASE("usecase:101588 water under the figure: the measured cell depth lays t
     ecs::Registry registry;
     PlayerHubWatrSyncSystem water_sync;
     PlayerStaStsSystem status;
+    lay_player_catalog(registry);
+    const float dry = player_row(registry, "area_and_water", "water_dry");  // the depth at which a cell is dry
 
     const ecs::Entity figure = registry.create();
     registry.emplace<PlayerSpndTag>(figure);
@@ -1605,10 +1732,10 @@ TEST_CASE("usecase:101588 water under the figure: the measured cell depth lays t
     CHECK(registry.all_of<PlayerStndWatrTag>(figure));
 
     // RED when: the depth is read once and frozen - the next measurement must reach the figure.
-    hub::set(registry, figure_id, "GIS_HYD_CELL_DEPTH"_hs, PLAYER_WATR_DRY_M);
+    hub::set(registry, figure_id, "GIS_HYD_CELL_DEPTH"_hs, dry);
     water_sync.tick(registry, 0.0f);
     status.tick(registry, 0.0f);
-    CHECK(registry.get<PlayerInpWatrComponent>(figure).depth_m == doctest::Approx(PLAYER_WATR_DRY_M));
+    CHECK(registry.get<PlayerInpWatrComponent>(figure).depth_m == doctest::Approx(dry));
     CHECK_FALSE(registry.all_of<PlayerStndWatrTag>(figure));
 
     // RED when: a figure keeps the water of a measurement that no longer stands.
@@ -1638,6 +1765,7 @@ TEST_CASE("usecase:101637 seat a figure: an answered host request files the seat
     using namespace entt::literals;
     ecs::Registry registry;
     PlayerHubSlotPubSystem seat;
+    lay_player_catalog(registry);
 
     const ecs::Entity figure = registry.create();
     const uint32_t figure_id = static_cast<uint32_t>(figure);
@@ -1672,7 +1800,9 @@ TEST_CASE("usecase:101637 seat a figure: an answered host request files the seat
     // RED when: a seat past the range a float carries exactly is rounded onto the figure.
     const ecs::Entity wide = registry.create();
     const ecs::Entity past = registry.create();
-    registry.emplace<PlayerReqSlotComponent>(past).seat = PLR_HUB_SLOT_LIMIT;
+    // the first seat past the limit, the row spawn_wire.seat_limit of the catalog (2^24, exact in a float)
+    registry.emplace<PlayerReqSlotComponent>(past).seat =
+        static_cast<uint32_t>(player_row(registry, "spawn_wire", "seat_limit"));
     auto& far = registry.emplace<PlayerReqSpwnResComponent>(past);
     far.spawned_entity = wide;
     far.success = true;

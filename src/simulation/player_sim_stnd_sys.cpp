@@ -12,8 +12,8 @@
  * @category    process/simulation
  * @schedule    Dynamics
  * @created     2026-11-14
- * @modified    2026-12-02
- * @version     00.01.42.00093 [feat]
+ * @modified    2026-12-08
+ * @version     00.01.42.00095 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -164,6 +164,8 @@
 #include <ase/player/components/input/player_inp_chnk_cnst_comp.hpp>
 #include <ase/player/components/input/player_inp_stnd_comp.hpp>
 #include <ase/player/components/input/player_inp_stnd_vlcy_comp.hpp>
+// The gears of the catalog on the manager (PlayerCtlgGearSynSystem)
+#include <ase/player/components/input/player_inp_ctlg_gear_comp.hpp>
 #include <ase/player/components/state/player_sta_frm_comp.hpp>
 #include <ase/player/components/state/player_sta_plcm_comp.hpp>
 #include <ase/player/components/state/player_sta_pos_comp.hpp>
@@ -198,11 +200,25 @@ namespace {
 // SYSTEM IMPLEMENTATION (ORDER: on_start → tick → on_stop)
 // ALL THREE METHODS MUST BE IMPLEMENTED - NO EXCEPTIONS!
 
-void PlayerSimStndSystem::on_start(ecs::Registry& /*registry*/) {
+void PlayerSimStndSystem::on_start(ecs::Registry& registry) {
+    /* THE STORAGES STAND BEFORE THE FIRST PASS (register B2855, AC-AVT-ECS-0007): a view lays the storage of every
+     * type it names; a type another system laid before is found, not laid twice. This system laid 6 inside the
+     * first Kinetic run of the budget run of 2026-12-08 09:19; laid here, the measured pass lays none. */
+    (void)registry.view<PlayerInpChnkCnstComponent, PlayerInpStndComponent, PlayerInpStndVlcyComponent,
+                        PlayerStaFrmComponent, PlayerStaPhysComponent, PlayerStaPlcmComponent>();
+    (void)registry.view<PlayerStaPosComponent, PlayerStaVelComponent, PlayerDrtyTag, PlayerMgrTag, PlayerStndGrndTag,
+                        PlayerWalkRplcTag>();
     log::debug("[PlayerSimStndSystem] Started");
 }
 
 void PlayerSimStndSystem::tick(ecs::Registry& registry, float /*dt*/) {
+    /* The speed below which a figure counts as still is the catalog row movement_gears.vel_epsilon on the manager
+       (PlayerCtlgGearSynSystem); without it no figure is marked as moved in this pass. */
+    const PlayerInpCtlgGearComponent* gear = nullptr;
+    for (auto [manager, row] : registry.view<PlayerMgrTag, PlayerInpCtlgGearComponent>().each()) {
+        (void)manager;
+        gear = &row;
+    }
     /**
      * STEP 1: The chunk edge is the terrain protocol's TER_CONST_CHUNK_SIZE, laid on the manager row by
      * PlayerChnkCnstSynSystem. Without it no answer is turned into a chunk address: a carry on a guessed edge
@@ -262,7 +278,7 @@ void PlayerSimStndSystem::tick(ecs::Registry& registry, float /*dt*/) {
          * STEP 5: A figure that moves changed its place for the star.
          */
         const float speed = math::sqrt(vel.vx * vel.vx + vel.vz * vel.vz + vel.vy * vel.vy);
-        if (speed > MOVEMENT_DEFAULT_VELOCITY_EPSILON) {
+        if (gear != nullptr && speed > gear->vel_epsilon) {
             registry.emplace_or_replace<PlayerDrtyTag>(figure);
         }
     }

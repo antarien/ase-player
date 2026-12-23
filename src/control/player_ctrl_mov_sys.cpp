@@ -14,8 +14,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-01-22
- * @modified    2026-11-25
- * @version     00.01.49.00099 [refine]
+ * @modified    2026-12-09
+ * @version     00.01.49.00101 [refine]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -23,7 +23,7 @@
  *
  * CAUSAL CHAIN (CAUSA_PLR_CTRL_MOV: Player Movement Calculation)
  *
- *   [PlayerInpExtComponent from PlayerSyncInpSystem, PlayerInpCmbComponent from PlayerCmbSynSystem]
+ *   [PlayerInpExtComponent from PlayerSyncInpSystem, PlayerInpCmbComponent from PlayerCtrlCmbSystem]
  *          │
  *          │ input values and combat restriction from Components (SYN Pattern)
  *          ▼
@@ -156,6 +156,10 @@
 #include <ase/player/components/input/player_inp_ext_comp.hpp>
 #include <ase/player/components/input/player_inp_cam_comp.hpp>
 #include <ase/player/components/input/player_inp_cmb_comp.hpp>
+// The gears and the combat speed factors of the catalog on the manager (PlayerCtlgGearSynSystem)
+#include <ase/player/components/input/player_inp_ctlg_gear_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_scal_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 #include <ase/player/components/state/player_sta_pos_comp.hpp>
 #include <ase/player/components/state/player_sta_vel_wish_comp.hpp>
 #include <ase/player/components/state/player_sta_phys_comp.hpp>
@@ -203,7 +207,7 @@ void PlayerCtrlMovSystem::tick(ecs::Registry& registry, float dt) {
     /**
      * STEP 2: Process each player entity with input data (SYN Pattern)
      * Reads from PlayerInpExtComponent (filled by PlayerSyncInpSystem) and PlayerInpCmbComponent
-     * (filled by PlayerCmbSynSystem for the same figures).
+     * (filled by PlayerCtrlCmbSystem for the same figures).
      */
     auto view = registry.view<
         PlayerInpExtComponent,
@@ -214,6 +218,20 @@ void PlayerCtrlMovSystem::tick(ecs::Registry& registry, float dt) {
         PlayerStaPhysComponent
     >();
 
+    /* The gears and the combat speed factors are the catalog rows on the manager (PlayerCtlgGearSynSystem); without
+       them no wish is set in this pass and every figure keeps the wish it had. */
+    const PlayerInpCtlgGearComponent* gear = nullptr;
+    const PlayerInpCtlgScalComponent* scal = nullptr;
+    for (auto [manager, gear_row, scal_row] :
+         registry.view<PlayerMgrTag, PlayerInpCtlgGearComponent, PlayerInpCtlgScalComponent>().each()) {
+        (void)manager;
+        gear = &gear_row;
+        scal = &scal_row;
+    }
+    if (gear == nullptr || scal == nullptr) {
+        return;
+    }
+
     for (auto [entity, inp, cam, cmb, pos, wish, physics] : view.each()) {
         /**
          * STEP 3: Read input values from the bridge components (SYN Pattern).
@@ -223,6 +241,8 @@ void PlayerCtrlMovSystem::tick(ecs::Registry& registry, float dt) {
         float strafe = inp.inp_str;
         // The sprint is a level, the share of the way from walk to run; PlayerSyncInpSystem judged its span (B0943)
         float sprint = inp.inp_sprint;
+        // The rush is a level of its own above the sprint, the share of the way from run to rush (inp_rush)
+        float rush = inp.inp_rush;
         bool jump = (inp.inp_jump > 0.5f);
         float movement_yaw = cam.cam_yaw;
 
@@ -243,13 +263,13 @@ void PlayerCtrlMovSystem::tick(ecs::Registry& registry, float dt) {
 
         /**
          * STEP 5: Calculate target velocity, restricted by the combat star.
-         * The pace runs without a step from walk to run along the sprint level; slow and frost each take their
-         * fraction; a running stun holds the figure in place.
+         * The pace runs without a step from walk to run along the sprint level and from run to rush along the
+         * rush level; slow and frost each take their fraction; a running stun holds the figure in place.
          */
-        float speed = MOVEMENT_DEFAULT_WALK_SPEED + (MOVEMENT_DEFAULT_RUN_SPEED - MOVEMENT_DEFAULT_WALK_SPEED) * sprint;
-        speed *= (PLR_CMB_SCALE_FULL - cmb.slow_intensity) * (PLR_CMB_SCALE_FULL - cmb.freeze_slow);
+        float speed = gear->walk_mps + (gear->run_mps - gear->walk_mps) * sprint + (gear->rush_mps - gear->run_mps) * rush;
+        speed *= (scal->scale_full - cmb.slow_intensity) * (scal->scale_full - cmb.freeze_slow);
         if (types::is_pos_float(cmb.landing_stun) || types::is_pos_float(cmb.patzer_stun)) {
-            speed *= PLR_CMB_SCALE_HELD;
+            speed *= scal->scale_held;
         }
         /**
          * STEP 6: The wish of the legs is the target speed itself. The legs add a wish to the body and never a

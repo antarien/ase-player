@@ -222,7 +222,7 @@ void PlayerHubTurnSystem::tick(ecs::Registry& registry, float dt) {
         log::debug("[PlayerHubTurnSystem] turn input filed (figure={} yaw={})", named, yaw);
         hub::row_release(registry, row);
     };
-    hub::row_each(registry, "HUB_PLR_TURN_REQ"_hs, "HUB_PLR_TURN"_hs, take);
+    hub::mark_each(registry, "HUB_PLR_TURN"_hs, take);
 }
 
 void PlayerHubTurnSystem::on_stop(ecs::Registry& /*registry*/) {

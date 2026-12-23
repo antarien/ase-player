@@ -13,7 +13,7 @@
  * @schedule    Dynamics
  * @created     2026-11-14
  * @modified    2026-12-02
- * @version     00.01.48.00099 [feat]
+ * @version     00.01.48.00100 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -55,7 +55,7 @@
  * P.1).
  *
  * WHEN THE FRAME IS LAID AGAIN. A figure without a frame, a figure whose plate or plate frame changed, a figure
- * that left its plate, an unbound figure that walked more than PLR_WALK_FRAME_REACH_CHUNKS chunks from its frame
+ * that left its plate, an unbound figure that walked more than the catalog row area_and_water.frame_reach_chunks chunks from its frame
  * corner, and every figure another system marked PlayerWalkRplcTag. Laying raises the placement count.
  *
  * HUB Pattern (MIG_ASE_HUB_API O(1))
@@ -160,8 +160,12 @@
 // Own header FIRST
 #include <ase/player/systems/simulation/player_sim_walk_sys.hpp>
 // Components from same module ONLY
+#include <ase/player/components/buffer/player_buf_body_comp.hpp>
 #include <ase/player/components/buffer/player_buf_walk_comp.hpp>
 #include <ase/player/components/buffer/player_buf_walk_frm_comp.hpp>
+#include <ase/player/components/buffer/player_buf_walk_jump_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_body_comp.hpp>
+#include <ase/player/components/tag/player_jump_req_tag.hpp>
 #include <ase/player/components/input/player_inp_area_comp.hpp>
 #include <ase/player/components/input/player_inp_chnk_cnst_comp.hpp>
 #include <ase/player/components/state/player_sta_frm_comp.hpp>
@@ -172,6 +176,8 @@
 #include <ase/player/components/state/player_sta_vel_wish_comp.hpp>
 #include <ase/player/components/tag/player_body_req_tag.hpp>
 #include <ase/player/components/tag/player_mgr_tag.hpp>
+// The area rows of the catalog on the manager (PlayerCtlgBodySynSystem)
+#include <ase/player/components/input/player_inp_ctlg_area_comp.hpp>
 #include <ase/player/components/tag/player_walk_rplc_tag.hpp>
 // types.hpp for constants
 #include <ase/player/types.hpp>
@@ -258,15 +264,23 @@ void PlayerSimWalkSystem::tick(ecs::Registry& registry, float /*dt*/) {
 
     /**
      * PASS C: a figure on no plate. A frame that still names a plate was laid while the figure stood on one; a
-     * figure that walked more than PLR_WALK_FRAME_REACH_CHUNKS chunks from its frame corner gets a nearer corner.
+     * figure that walked more than the catalog row area_and_water.frame_reach_chunks chunks from its frame corner gets
+     * a nearer corner; without that row on the manager (PlayerCtlgBodySynSystem) no unbound frame is laid again.
      */
+    int32_t reach_chunks = 0;
+    bool reach_loaded = false;
+    for (auto [mgr, area] : registry.view<PlayerMgrTag, PlayerInpCtlgAreaComponent>().each()) {
+        (void)mgr;
+        reach_chunks = area.reach_chunks;
+        reach_loaded = true;
+    }
     for (auto [figure, frame, placement, pos] :
          registry.view<PlayerStaFrmComponent, PlayerStaPlcmComponent, PlayerStaPosComponent>(
              entt::exclude<PlayerInpAreaComponent>).each()) {
         const bool left_plate = types::is_val_entity(placement.owner);
         const int32_t reach_x = math::abs(pos.chunk_x - frame.chunk_x);
         const int32_t reach_z = math::abs(pos.chunk_z - frame.chunk_z);
-        const bool out_of_reach = reach_x > PLR_WALK_FRAME_REACH_CHUNKS || reach_z > PLR_WALK_FRAME_REACH_CHUNKS;
+        const bool out_of_reach = reach_loaded && (reach_x > reach_chunks || reach_z > reach_chunks);
         if (!left_plate && !out_of_reach) {
             continue;
         }
@@ -339,6 +353,48 @@ void PlayerSimWalkSystem::tick(ecs::Registry& registry, float /*dt*/) {
         origin.origin_x = static_cast<float>(frame.chunk_x) * chunk_edge + frame.off_x;
         origin.origin_z = static_cast<float>(frame.chunk_z) * chunk_edge + frame.off_z;
     }
+
+    /**
+     * The body and the jump of a figure are the catalog rows on the manager (PlayerCtlgBodySynSystem). Without them
+     * no figure jumps and no body is laid in this pass; the requests wait for the pass that has them, and the sync
+     * says the miss.
+     */
+    const PlayerInpCtlgBodyComponent* body = nullptr;
+    for (auto [mgr, row] : registry.view<PlayerMgrTag, PlayerInpCtlgBodyComponent>().each()) {
+        (void)mgr;
+        body = &row;
+    }
+
+    /**
+     * PASS F: the jump impulse of this pass, one view per state. A figure that asked to jump gets the catalog
+     * impulse once; every other figure files no jump.
+     */
+    for (auto figure :
+         registry.view<PlayerBufWalkComponent, PlayerStaPlcmComponent>(entt::exclude<PlayerJumpReqTag>)) {
+        registry.get_or_emplace<PlayerBufWalkJumpComponent>(figure).impulse = 0.0f;
+    }
+    for (auto figure : registry.view<PlayerBufWalkComponent, PlayerStaPlcmComponent, PlayerJumpReqTag>()) {
+        registry.get_or_emplace<PlayerBufWalkJumpComponent>(figure).impulse =
+            (body != nullptr) ? body->jump_impulse : 0.0f;
+    }
+
+    /**
+     * PASS G: THE FIGURE IS A BODY LIKE EVERY OTHER (register A1698). A figure that was put somewhere lays its body
+     * once: mass, fall speed, make and the roughness of its soles are its own facts, the rows of figure_body and
+     * wire_names.figure_make. PlayerHubWalkSystem files it and removes it.
+     */
+    if (body == nullptr) {
+        return;
+    }
+    registry.clear<PlayerJumpReqTag>();
+    for (auto figure : registry.view<PlayerBufWalkComponent, PlayerStaPlcmComponent, PlayerBodyReqTag>()) {
+        auto& filed = registry.get_or_emplace<PlayerBufBodyComponent>(figure);
+        filed.mass_kg = body->mass_kg;
+        filed.fall_mps = body->fall_mps;
+        filed.make_hash = body->make_hash;
+        filed.rough_m = body->rough_m;
+    }
+    registry.clear<PlayerBodyReqTag>();
 }
 
 void PlayerSimWalkSystem::on_stop(ecs::Registry& /*registry*/) {

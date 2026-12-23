@@ -7,7 +7,7 @@
  * @brief       PlayerSimBndySystem - keeps every bound figure inside its loaded area
  * @description Every frame in Dynamics, after the place has been moved and before the chunk address is
  *              stamped: every figure with the edges of its loaded raster (PlayerInpGrndComponent) that stands
- *              beyond a chunk border of that raster less the margin PLR_AREA_EDGE_M is set back onto the border,
+ *              beyond a chunk border of that raster less the margin (catalog row area_and_water.area_edge_m) is set back onto the border,
  *              each axis on its own, and the part of its horizontal velocity that points outward is taken away.
  *              The outward part of its walk wish (PlayerStaVelWishComponent) is taken as well, so the step
  *              PlayerSimWalkSystem files no longer presses outward. The figure slides along the border instead of
@@ -36,8 +36,8 @@
  * @schedule    Dynamics
  * @parity      server_only
  * @created     2026-11-13
- * @modified    2026-11-23
- * @version     00.01.48.00098 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.48.00099 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.

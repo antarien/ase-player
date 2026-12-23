@@ -18,8 +18,8 @@
  * @usecase     usecase:101588 - move player figure over ground
  * @actor       SS/PC
  * @created     2026-11-13
- * @modified    2026-12-02
- * @version     00.01.47.00098 [feat]
+ * @modified    2026-12-09
+ * @version     00.01.47.00100 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -167,6 +167,11 @@
 // Components from same module ONLY
 #include <ase/player/components/state/player_sta_idnt_comp.hpp>
 #include <ase/player/components/state/player_sta_vel_comp.hpp>
+// The gears, the gait scale and the band bounds of the catalog on the manager (PlayerCtlgGearSynSystem)
+#include <ase/player/components/input/player_inp_ctlg_gear_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_gait_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_band_comp.hpp>
+#include <ase/player/components/tag/player_mgr_tag.hpp>
 #include <ase/player/components/tag/player_gait_stnd_tag.hpp>
 #include <ase/player/components/tag/player_gait_walk_tag.hpp>
 #include <ase/player/components/tag/player_gait_run_tag.hpp>
@@ -197,20 +202,23 @@ float speed_xz_sq(float vx, float vz) {
 
 /// Place of a horizontal speed on the gait scale: the rest point below the standing band, the band STEP 1 lays the
 /// stand mark by (a braked body keeps a rest of speed that never reaches 0 and would otherwise never stand), in
-/// proportion from rest to the walking gear, from the walking to the running gear, and beyond the running gear in
-/// proportion to the speed (PlayerStaGaitComponent).
-float gait_pos(float speed) {
-    if (speed < PLAYER_GAIT_STND_SPEED_MAX) {
-        return PLR_GAIT_POS_STND;
+/// proportion from rest to the walking gear, from the walking to the running gear, from the running to the rushing
+/// gear, and beyond the rushing gear in proportion to the speed (PlayerStaGaitComponent).
+float gait_pos(float speed, const PlayerInpCtlgGearComponent& gear, const PlayerInpCtlgGaitComponent& gait,
+               const PlayerInpCtlgBandComponent& band) {
+    if (speed < band.stand_max) {
+        return gait.stand;
     }
-    if (speed <= MOVEMENT_DEFAULT_WALK_SPEED) {
-        return PLR_GAIT_POS_STND + (PLR_GAIT_POS_WALK - PLR_GAIT_POS_STND) * speed / MOVEMENT_DEFAULT_WALK_SPEED;
+    if (speed <= gear.walk_mps) {
+        return gait.stand + (gait.walk - gait.stand) * speed / gear.walk_mps;
     }
-    if (speed <= MOVEMENT_DEFAULT_RUN_SPEED) {
-        return PLR_GAIT_POS_WALK + (PLR_GAIT_POS_RUN - PLR_GAIT_POS_WALK) * (speed - MOVEMENT_DEFAULT_WALK_SPEED) /
-                                       (MOVEMENT_DEFAULT_RUN_SPEED - MOVEMENT_DEFAULT_WALK_SPEED);
+    if (speed <= gear.run_mps) {
+        return gait.walk + (gait.run - gait.walk) * (speed - gear.walk_mps) / (gear.run_mps - gear.walk_mps);
     }
-    return PLR_GAIT_POS_RUN * speed / MOVEMENT_DEFAULT_RUN_SPEED;
+    if (speed <= gear.rush_mps) {
+        return gait.run + (gait.rush - gait.run) * (speed - gear.run_mps) / (gear.rush_mps - gear.run_mps);
+    }
+    return gait.rush * speed / gear.rush_mps;
 }
 
 }  // anonymous namespace
@@ -223,8 +231,26 @@ void PlayerStaGaitSystem::on_start(ecs::Registry& /*registry*/) {
 }
 
 void PlayerStaGaitSystem::tick(ecs::Registry& registry, float /*dt*/) {
-    const float stnd_max_sq = PLAYER_GAIT_STND_SPEED_MAX * PLAYER_GAIT_STND_SPEED_MAX;
-    const float walk_max_sq = PLAYER_GAIT_WALK_SPEED_MAX * PLAYER_GAIT_WALK_SPEED_MAX;
+    /* The gears, the gait scale and the band bounds are the catalog rows on the manager (PlayerCtlgGearSynSystem);
+       without them no gait mark changes in this pass. The walk band ends at the share walk_share of the way from the
+       walking to the running gear. */
+    const PlayerInpCtlgGearComponent* gear = nullptr;
+    const PlayerInpCtlgGaitComponent* gait = nullptr;
+    const PlayerInpCtlgBandComponent* band = nullptr;
+    for (auto [manager, gear_row, gait_row, band_row] :
+         registry.view<PlayerMgrTag, PlayerInpCtlgGearComponent, PlayerInpCtlgGaitComponent,
+                       PlayerInpCtlgBandComponent>().each()) {
+        (void)manager;
+        gear = &gear_row;
+        gait = &gait_row;
+        band = &band_row;
+    }
+    if (gear == nullptr || gait == nullptr || band == nullptr) {
+        return;
+    }
+    const float walk_max = gear->walk_mps + band->walk_share * (gear->run_mps - gear->walk_mps);
+    const float stnd_max_sq = band->stand_max * band->stand_max;
+    const float walk_max_sq = walk_max * walk_max;
 
     /**
      * THE VIEW NEVER FILTERS ON A GAIT MARKER. Each step lays a marker the walk would otherwise
@@ -278,7 +304,7 @@ void PlayerStaGaitSystem::tick(ecs::Registry& registry, float /*dt*/) {
     for (auto [entity, id, vel] : figures.each()) {
         (void)id;
         registry.emplace_or_replace<PlayerStaGaitComponent>(
-            entity, PlayerStaGaitComponent{gait_pos(math::sqrt(speed_xz_sq(vel.vx, vel.vz)))});
+            entity, PlayerStaGaitComponent{gait_pos(math::sqrt(speed_xz_sq(vel.vx, vel.vz)), *gear, *gait, *band)});
     }
 }
 

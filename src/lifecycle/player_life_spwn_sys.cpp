@@ -11,8 +11,8 @@
  * @category    ecs/entity/entitylifecycle
  * @schedule    Dynamics
  * @created     2026-01-22
- * @modified    2026-11-23
- * @version     00.01.48.00098 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.48.00099 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -27,8 +27,9 @@
  *
  *   the errand    → PlayerLifeRoamIniSystem (player_life_roam_ini_sys.cpp)
  *   despawn       → PlayerLifeDespSystem    (player_life_desp_sys.cpp)
+ *   the life ask  → PlayerHubLifeAskSystem  (player_hub_life_ask_sys.cpp)
  *
- * This file answers PlayerReqSpwnComponent and creates the player row. Both other systems run
+ * This file answers PlayerReqSpwnComponent and creates the player row. The other systems run
  * AFTER it in Dynamics.
  *
  * CAUSAL CHAIN (CAUSA_PLR_LIFE_SPWN: a player row is born)
@@ -44,6 +45,8 @@
  *   │  READS:                                     │
  *   │    → PlayerReqSpwnComponent (requests)      │
  *   │    → PlayerStaIdntComponent (existing check)│
+ *   │    → PlayerInpChnkCnstComponent (chunk edge)│
+ *   │    → PlayerInpCtlgStsComponent (ground)     │
  *   │                                             │
  *   │  WRITES:                                    │
  *   │    → PlayerStaIdntComponent (create)        │
@@ -55,29 +58,30 @@
  *   │    → PlayerStaStsComponent (create)         │
  *   │    → PlayerStaChkComponent (create)         │
  *   │    → PlayerSpndTag (create)                 │
- *   │    → hub row HUB_LIFE_ALIV_PLR (life ask)   │
+ *   │    → PlayerLifeAskTag (create)              │
  *   │    → PlayerDrtyTag (create)                 │
  *   │    → PlayerReqSpwnResComponent (result)     │
  *   └─────────────────────────────────────────────┘
  *          │
- *          │ player entities created with the spawn mark and the life ask
+ *          │ player entities created with the spawn mark and the life ask mark
  *          ▼
  *   PlayerLifeRoamIniSystem reads the result and sets a walker on its errand;
  *   PlayerHubSpndSystem publishes PlayerSpndTag as the hub row HUB_PLR_SPND, which observer
  *   systems in other modules walk to add their components (input, camera, terrain streaming);
- *   LifecycleHubAlivPlyrRcvSystem (ase-lifecycle) adopts HUB_LIFE_ALIV in Ingestion of the next
+ *   PlayerHubLifeAskSystem files PlayerLifeAskTag as the ask row HUB_LIFE_ALIV_PLR, which
+ *   LifecycleHubAlivPlyrRcvSystem (ase-lifecycle) adopts into HUB_LIFE_ALIV in Ingestion of the next
  *   tick
  *
  * HUB Pattern (MIG_ASE_HUB_API O(1))
  *
  * READS (from Hub):
  *   (none - the ground height arrives with the first stand answer of ase-physics, taken back by
- *   PlayerSimStndSystem)
+ *   PlayerSimStndSystem; the chunk edge and the stored ground state reach it as components)
  *
  * WRITES (to Hub for other modules):
- *   hub row HUB_LIFE_ALIV_PLR - hub::row_create with the field HUB_LIFE_ALIV_PLR_BODY, the ask
- *   for the life row; HUB_LIFE_ALIV itself has one writer, ase-lifecycle. The figure row
- *   HUB_PLR_SPND is written by PlayerHubSpndSystem
+ *   (none - the spawn computes the chunk axes, so its hub writes stand in systems of their own:
+ *   PlayerHubLifeAskSystem files the life ask HUB_LIFE_ALIV_PLR from PlayerLifeAskTag, and
+ *   PlayerHubSpndSystem the figure row HUB_PLR_SPND from PlayerSpndTag; WRFL_ASE_SYN_PATTERN)
  *
  * NOTE: This system ONLY creates player components. Other modules observe the figure row and add
  * their own components (input, camera, terrain streaming).
@@ -188,13 +192,12 @@
 #include <ase/player/components/tag/player_drty_tag.hpp>
 #include <ase/player/components/tag/player_mgr_tag.hpp>
 #include <ase/player/components/tag/player_spnd_tag.hpp>
+#include <ase/player/components/tag/player_life_ask_tag.hpp>
 #include <ase/player/components/input/player_inp_chnk_cnst_comp.hpp>
+// The stored state numbers of the catalog on the manager (PlayerCtlgBodySynSystem)
+#include <ase/player/components/input/player_inp_ctlg_sts_comp.hpp>
 // types.hpp for constants
 #include <ase/player/types.hpp>
-// Hub API - the life ask HUB_LIFE_ALIV_PLR; ase-lifecycle adopts the life row HUB_LIFE_ALIV, on
-// which the observer adoption filters (TerrainStrmObsSyncSystem PASS 2). Both live in the hub so
-// that no module includes another one for them.
-#include <ase/hub/api.hpp>
 // Containers SSOT - the player index in tick() (NO std:: maps)
 #include <ase/containers/hash_map.hpp>
 // Logging
@@ -205,7 +208,7 @@
 #include <cstring>
 
 namespace ase::player {
-using namespace entt::literals;  // For "_hs hashed strings (Hub)
+using namespace entt::literals;  // For "_hs hashed strings
 
 /**
  * Anonymous namespace for helper FUNCTIONS (NOT static!)
@@ -237,14 +240,21 @@ void PlayerLifeSpwnSystem::on_start(ecs::Registry& registry) {
     }
 
     if (!mgr_exists) {
-        auto mgr = registry.create();
-        registry.emplace<PlayerMgrTag>(mgr);
+        // Laid only into living room, the entity mask less free_list(): at a full mask registry.create()
+        // aborted in entity_at (AC-AVT-PLAYER-0001, manager_space_full).
+        const auto alive = static_cast<uint32_t>(registry.storage<ecs::Entity>().free_list());
+        const auto ceiling = static_cast<uint32_t>(entt::entt_traits<ecs::Entity>::entity_mask);
+        if (alive >= ceiling) {
+            log::warn(log::WRN::CAT::CAPACITY_REACHED, "PlayerLifeSpwnSystem", "entity_mask", static_cast<float>(alive),
+                      static_cast<float>(ceiling));
+        } else {
+            auto mgr = registry.create();
+            registry.emplace<PlayerMgrTag>(mgr);
+        }
 
         /**
-         * The manager entity carries no movement settings: they are constants of types.hpp, and
-         * a component filled with constants would state them a second time on every entity
-         * (CLAUDE.md: "'Config-Components' with constants = FORBIDDEN"). The manager tag itself
-         * marks the singleton entity.
+         * The manager entity carries no movement settings: they are rows of the catalog, laid on it by the
+         * catalog sync systems as input components. The manager tag itself marks the singleton entity.
          */
         log::info("[PlayerLifeSpwnSystem] Created player manager entity");
     }
@@ -252,10 +262,10 @@ void PlayerLifeSpwnSystem::on_start(ecs::Registry& registry) {
 
 void PlayerLifeSpwnSystem::tick(ecs::Registry& registry, float /*dt*/) {
     /**
-     * STEP 1: Movement settings come straight from types.hpp - every field of them only ever
-     * holds a MOVEMENT_DEFAULT_* constant. The chunk edge does not: it is the terrain protocol's
-     * TER_CONST_CHUNK_SIZE, laid on the manager row by PlayerChnkCnstSynSystem. Without it no
-     * request is answered this tick - the requests wait instead of being placed on a guessed grid.
+     * STEP 1: The chunk edge and the stored ground state. The chunk edge is the terrain protocol's
+     * TER_CONST_CHUNK_SIZE, laid on the manager row by PlayerChnkCnstSynSystem; the ground state is the
+     * catalog row state_values.ground, laid by PlayerCtlgBodySynSystem. Without either no request is
+     * answered this tick - the requests wait instead of being placed on a guessed grid or in a guessed state.
      */
     float chunk_size = 0.0f;
     bool edge_loaded = false;
@@ -264,7 +274,12 @@ void PlayerLifeSpwnSystem::tick(ecs::Registry& registry, float /*dt*/) {
         chunk_size = edge.chunk_size;
         edge_loaded = true;
     }
-    if (!edge_loaded) {
+    const PlayerInpCtlgStsComponent* states = nullptr;
+    for (auto [mgr, row] : registry.view<PlayerMgrTag, PlayerInpCtlgStsComponent>().each()) {
+        (void)mgr;
+        states = &row;
+    }
+    if (!edge_loaded || states == nullptr) {
         return;
     }
 
@@ -381,7 +396,7 @@ void PlayerLifeSpwnSystem::tick(ecs::Registry& registry, float /*dt*/) {
             physics.on_ground = true;
 
             auto& sts = registry.emplace<PlayerStaStsComponent>(result_entity);
-            sts.sts = PLAYER_STATE_GROUND;
+            sts.sts = static_cast<uint8_t>(states->ground);
 
             auto& chunk = registry.emplace<PlayerStaChkComponent>(result_entity);
             chunk.chunk_x = pos.chunk_x;
@@ -404,13 +419,12 @@ void PlayerLifeSpwnSystem::tick(ecs::Registry& registry, float /*dt*/) {
              * second will arises here. Once the player lets go (AI/PC) the class row falls and the
              * figure lives on as an agent.
              *
-             * HUB_LIFE_ALIV has one writer, ase-lifecycle. This system files the ask
-             * HUB_LIFE_ALIV_PLR; LifecycleHubAlivPlyrRcvSystem adopts the figure in Ingestion of
-             * the next tick, before Dynamics, so the observers see it one tick after the spawn.
+             * HUB_LIFE_ALIV has one writer, ase-lifecycle. This system marks the birth with
+             * PlayerLifeAskTag; PlayerHubLifeAskSystem files the ask HUB_LIFE_ALIV_PLR from it in the
+             * same pass, and LifecycleHubAlivPlyrRcvSystem adopts the figure in Ingestion of the next
+             * tick, before Dynamics, so the observers see it one tick after the spawn.
              */
-            const ecs::Entity life_ask = hub::row_create(registry, "HUB_LIFE_ALIV_PLR"_hs);
-            hub::set_u32(registry, static_cast<uint32_t>(life_ask), "HUB_LIFE_ALIV_PLR_BODY"_hs,
-                         static_cast<uint32_t>(result_entity));
+            registry.emplace<PlayerLifeAskTag>(result_entity);
 
             success = true;
             log::debug("[PlayerLifeSpwnSystem] Spawned player");

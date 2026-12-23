@@ -12,8 +12,8 @@
  * @schedule    Dynamics
  * @usecase     usecase:100206 - flag impossible motion
  * @created     2026-06-30
- * @modified    2026-11-06
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-13
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -32,6 +32,8 @@
  *   │    → PlayerStaIdntComponent (player identity)               │
  *   │    → PlayerStaVelComponent (realised velocity)            │
  *   │    → PlayerInpCmbKnbkComponent (knockback, leaves delta)  │
+ *   │    → PlayerInpCtlgGearComponent.rush_mps (manager row)   │
+ *   │    → PlayerInpCtlgMrgnComponent.speed_margin (manager)   │
  *   │                                                          │
  *   │  WRITES (Hub):                                           │
  *   │    → "PLAYER_MOVEMENT_SUSPICIOUS"_hs (1.0 / 0.0)         │
@@ -155,6 +157,8 @@
 #include <ase/player/components/tag/player_mgr_tag.hpp>
 #include <ase/player/components/input/player_inp_chnk_cnst_comp.hpp>
 #include <ase/player/components/input/player_inp_cmb_knbk_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_gear_comp.hpp>
+#include <ase/player/components/input/player_inp_ctlg_mrgn_comp.hpp>
 // Hub for O(1) API
 #include <ase/hub/api.hpp>
 // Logging
@@ -178,8 +182,10 @@ namespace {
 // SYSTEM IMPLEMENTATION (ORDER: on_start → tick → on_stop)
 // ALL THREE METHODS MUST BE IMPLEMENTED - NO EXCEPTIONS!
 
-void PlayerAccMovSystem::on_start(ecs::Registry& /*registry*/) {
+void PlayerAccMovSystem::on_start(ecs::Registry& registry) {
     log::debug("[PlayerAccMovSystem] Started");
+    // the storage stands before the first pass: it was laid inside a judged Kinetic pass (budget run 13:05, B3034)
+    (void)registry.storage<PlayerStaAcmpComponent>();
 }
 
 void PlayerAccMovSystem::tick(ecs::Registry& registry, float /*dt*/) {
@@ -197,9 +203,28 @@ void PlayerAccMovSystem::tick(ecs::Registry& registry, float /*dt*/) {
     }
 
     /**
+     * The authority is read from the catalog rows on the manager row: the rush gear movement_gears.rush_mps
+     * (PlayerCtlgGearSynSystem) times the margin anticheat.speed_margin (PlayerCtlgAccSynSystem). Without
+     * both the detector judges nothing rather than judge with a number of its own. A legit step of one pass
+     * stays far below the bound, so the step bound is the speed bound taken over one second.
+     */
+    float bound_mps = 0.0f;
+    bool bound_loaded = false;
+    for (auto [mgr, gear, mrgn] :
+         registry.view<PlayerMgrTag, PlayerInpCtlgGearComponent, PlayerInpCtlgMrgnComponent>().each()) {
+        (void)mgr;
+        bound_mps = gear.rush_mps * mrgn.speed_margin;
+        bound_loaded = true;
+    }
+    if (!bound_loaded) {
+        return;
+    }
+    const float bound_sq = bound_mps * bound_mps;
+
+    /**
      * Per player: compare the realised horizontal speed (squared) against the engine movement
-     * authority. PlayerCtrlMovSystem caps legit velocity at run_speed, so a realised horizontal
-     * speed above run_speed * margin cannot come from legitimate input — it is a speed-hack.
+     * authority. PlayerCtrlMovSystem caps legit velocity at the rush gear, so a realised horizontal
+     * speed above rush_mps * speed_margin cannot come from legitimate input — it is a speed-hack.
      * Flag it on the Hub; the Replica forwards it as the MovementValidator contract trigger.
      */
     auto view = registry.view<PlayerStaIdntComponent, PlayerStaVelComponent, PlayerStaPosComponent>();
@@ -208,11 +233,11 @@ void PlayerAccMovSystem::tick(ecs::Registry& registry, float /*dt*/) {
         (void)id;  // identity component selects player entities; fields unused here
         uint32_t owner = static_cast<uint32_t>(entity);
 
-        // Speed-hack authority: realised horizontal speed (squared) above the run_speed*margin bound.
+        // Speed-hack authority: realised horizontal speed (squared) above the rush_mps*speed_margin bound.
         const float horizontal_speed_sq = vel.vx * vel.vx + vel.vz * vel.vz;
-        bool suspicious = horizontal_speed_sq > PLR_AC_MAX_HORIZONTAL_SPEED_SQ;
+        bool suspicious = horizontal_speed_sq > bound_sq;
 
-        // Teleport authority: a per-tick horizontal position jump beyond PLR_AC_TELEPORT_STEP cannot be
+        // Teleport authority: a per-tick horizontal position jump beyond the bound in metres cannot be
         // legitimate single-tick motion. The PlayerStaAcmpComponent PRESENCE is the baseline-valid signal
         // (no boolean field) — the first observed tick records the baseline and never false-positives.
         auto* acmp = registry.try_get<PlayerStaAcmpComponent>(entity);
@@ -234,7 +259,7 @@ void PlayerAccMovSystem::tick(ecs::Registry& registry, float /*dt*/) {
                 dx -= knbk->disp_x;
                 dz -= knbk->disp_y;
             }
-            if (dx * dx + dz * dz > PLR_AC_TELEPORT_STEP_SQ) {
+            if (dx * dx + dz * dz > bound_sq) {
                 suspicious = true;
             }
             acmp->last_chunk_x = pos.chunk_x;
@@ -261,8 +286,7 @@ void PlayerAccMovSystem::tick(ecs::Registry& registry, float /*dt*/) {
 
         if (suspicious && !was_suspicious) {
             log::warn(log::WRN::CAT::VALUE_OUT_OF_RANGE, "PlayerAccMovSystem", owner,
-                      "horizontal_speed_sq", horizontal_speed_sq, 0.0f,
-                      PLR_AC_MAX_HORIZONTAL_SPEED_SQ);
+                      "horizontal_speed_sq", horizontal_speed_sq, 0.0f, bound_sq);
         }
     }
 }

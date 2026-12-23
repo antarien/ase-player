@@ -9,8 +9,8 @@
  *              realised inventory modifications per second on this player. The game simulation drives
  *              it (and the backend cheat lever PLR_CHEAT_DUPE induces it deterministically via
  *              PlayerSimEcoSystem); the detector PlayerAccInvSystem compares it against the engine
- *              authority PLR_AC_MAX_INVENTORY_RATE and flags the exact contract topic
- *              "INVENTORY_MODIFICATION_*" (ANTI_CHEAT_COMPONENT_CONTRACT.md) consumed by
+ *              authority, the catalog row anticheat.max_inventory_rate, and flags the exact contract
+ *              topic "INVENTORY_MODIFICATION_*" (ANTI_CHEAT_COMPONENT_CONTRACT.md) consumed by
  *              EconomyAuditor.
  *
  * META
@@ -19,9 +19,10 @@
  * @layer       3 (Module)
  * @category    state
  * @parity      shared
+ * @usecase     usecase:100207 - emit cheat anomaly
  * @created     2026-07-19
- * @modified    2026-10-07
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  * @author      Jan Ohlmann (ADG/ASE/AOW)
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
@@ -47,7 +48,7 @@
  * [ ] Pointer components in codegen.json components.server_only
  * [ ] Strings < 64 bytes use char[N] fixed arrays
  * [ ] Strings 64-256 bytes use appropriately sized char[N]
- * [ ] Strings > 256 bytes use registry.ctx() mit Lookup-ID?
+ * [ ] Strings > 256 bytes use registry.ctx() with lookup ID?
  * [ ] NO Entity-per-Character (strings are single attributes, not N-Items!)
  * [ ] Lookup-only strings use uint32_t hash (entt::hashed_string)
  * [ ] NO std::shared_ptr in components (use Flyweight Pattern via ctx!)
@@ -64,11 +65,11 @@ namespace ase::player {
  *
  * modification_rate is the realised inventory modifications per second on this player. Driven by the
  * game simulation (or induced by the PLR_CHEAT_DUPE backend lever via PlayerSimEcoSystem); read by
- * PlayerAccInvSystem against PLR_AC_MAX_INVENTORY_RATE toward the "INVENTORY_MODIFICATION_*"
- * contract topic.
+ * PlayerAccInvSystem against the catalog row anticheat.max_inventory_rate toward the
+ * "INVENTORY_MODIFICATION_*" contract topic.
  */
 struct PlayerStaInvComponent {
-    float modification_rate = 0.0f;  // Realised inventory modifications/sec; above PLR_AC_MAX_INVENTORY_RATE = suspicious
+    float modification_rate = 0.0f;  // Realised inventory modifications/sec; above the row anticheat.max_inventory_rate = suspicious
 };
 
 }  // namespace ase::player

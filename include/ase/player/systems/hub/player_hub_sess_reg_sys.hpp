@@ -9,15 +9,18 @@
  *              The contract is an index register: PLR_ACTIVE_COUNT (GLOBAL) says how many slots
  *              are live, and PLR_OWNER read at the owner hash of "PLR_ACTIVE_<i>" yields the
  *              player entity id of slot i. ase-player owns the player entities, so it owns the
- *              register. Consumers reach it without ever including ase-player.
+ *              register. Consumers reach it without ever including ase-player. The slots and their
+ *              owner keys are given by PlayerSimSessSystem; this system writes them and computes nothing.
  *
  * @module      ase-player
  * @layer       3 (Modules)
  * @category    hub
  * @schedule    Dynamics
+ * @usecase     usecase:100049 - publish a hub value
+ * @actor       Hub Value Bridge (HUBVAL)
  * @created     2026-08-06
- * @modified    2026-08-06
- * @version     00.01.42.00092 [feat]
+ * @modified    2026-12-12
+ * @version     00.01.42.00093 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -69,8 +72,8 @@ namespace ase::player {
  * @brief Publish the live session index register (PLR_ACTIVE_COUNT + PLR_OWNER per slot)
  *
  * @schedule Dynamics - after PlayerHubPosSystem, so a slot a consumer resolves already carries
- *           its PLR_POS_* under the same owner
- * @reads    PlayerStaIdntComponent, PlayerStaPosComponent
+ *           its PLR_POS_* under the same owner, and after PlayerSimSessSystem, which gives the slots
+ * @reads    PlayerBufSessComponent, PlayerBufSessCntComponent (manager row)
  * @writes   Hub values: PLR_ACTIVE_COUNT (GLOBAL), PLR_OWNER (owner = hash of "PLR_ACTIVE_<i>")
  */
 class PlayerHubSessRegSystem : public ecs::System {
