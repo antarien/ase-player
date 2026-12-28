@@ -12,8 +12,8 @@
  * @usecase     usecase:101612 - keep figure in loaded area
  * @actor       Game Areal Plate (AREAL)
  * @created     2026-11-13
- * @modified    2026-12-02
- * @version     00.01.45.00096 [feat]
+ * @modified    2026-12-26
+ * @version     00.01.45.00097 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -53,11 +53,15 @@
  * WRITES (to Hub):
  *   none
  *
- * WRITES (to Components):
+ * WRITES (to Components, through the lane journal: they stand at the end of the level, and their readers run in
+ * Dynamics):
  *   PlayerInpAreaComponent.level, x, z, plate - the anchor of the bound plate
  *   PlayerInpGrndComponent.west, east, south, north - the edges of the loaded raster around the figure
  *   PlayerInpGrndComponent.radius - the capsule radius of the walking body, the margin of the glass
- *   PlayerAreaBndyTag - taken off together with the area: a figure without an area stands on no rim
+ *   PlayerAreaBndyTag - taken off together with the area: a figure without an area stands on no rim; a rim that
+ *     stands on a figure without an area is taken off in the pass that finds it
+ *   An anchor or an edge that equals the one the figure carries lays no entry; a part the figure does not carry is
+ *   not taken off, so a figure that walks unbounded costs the journal nothing.
  *
  * THE BOUND IS RASTER, NEVER A CIRCLE. PlayerSimBndySystem keeps the figure inside the four edges of
  * PlayerInpGrndComponent, the chunk borders of the loaded elevation raster ase-gis walks from the chunk of the
@@ -73,6 +77,10 @@
  * NO ANSWER IS NO AREA. Until ase-spatial has filed the anchor, and until ase-gis has answered the raster, the
  * figure walks unbounded. A lost area is reported once, with the plate, when the component goes; afterwards the
  * pass is quiet until the area returns.
+ *
+ * THE COST OF A PASS IS NAMED. A pass of PLR_AREA_SYN_LOG_US or more names its figures, its bound figures, the
+ * anchors and edges it laid, the figures it took the binding off and its time on one parts line (D3293), the one
+ * line the budget run of the unit hook keeps.
  *
  * ECS SYSTEM IMPLEMENTATION COMPLIANCE
  *
@@ -173,10 +181,16 @@
 #include <ase/player/components/input/player_inp_grnd_comp.hpp>
 #include <ase/player/components/state/player_sta_wrld_comp.hpp>
 #include <ase/player/components/tag/player_area_bndy_tag.hpp>
+// The threshold of the parts line
+#include <ase/player/types.hpp>
 // Hub for I/O (ALLOWED in Sync Systems!)
 #include <ase/hub/api.hpp>
+// Structural writes through the lane journal
+#include <ase/ecs/journal.hpp>
 // Types for sentinel and range checks
 #include <ase/types/types.hpp>
+// The time of a pass
+#include <ase/utils/clock.hpp>  // the monotonic clock the app measures every run with (B5121)
 // Logging
 #include <ase/log/log.hpp>
 
@@ -203,27 +217,63 @@ void PlayerAreaSynSystem::on_start(ecs::Registry& /*registry*/) {
 }
 
 void PlayerAreaSynSystem::tick(ecs::Registry& registry, float /*dt*/) {
+    const int64_t begun_ns = ase::utils::monotonic_nanos();
+    auto journal = ecs::journal(registry);
+    uint32_t walked = 0u;
+    uint32_t bound = 0u;
+    uint32_t anchors = 0u;
+    uint32_t edges = 0u;
+    uint32_t left = 0u;
+    // takes the binding off a figure that carries an anchor or edges, the rim with the anchor: a figure that holds
+    // neither lays no entry
+    const auto leave = [&](ecs::Entity figure) {
+        const auto* area = registry.try_get<PlayerInpAreaComponent>(figure);
+        const auto* grnd = registry.try_get<PlayerInpGrndComponent>(figure);
+        if (area != nullptr) {
+            journal.remove<PlayerInpAreaComponent>(figure);
+            journal.remove<PlayerAreaBndyTag>(figure);
+        }
+        if (grnd != nullptr) {
+            journal.remove<PlayerInpGrndComponent>(figure);
+        }
+        left += (area != nullptr || grnd != nullptr) ? 1u : 0u;
+    };
+    // takes the raster edges off a figure that carries them
+    const auto leave_edges = [&](ecs::Entity figure) {
+        if (registry.try_get<PlayerInpGrndComponent>(figure) != nullptr) {
+            journal.remove<PlayerInpGrndComponent>(figure);
+        }
+    };
+
     /**
-     * PASS: every figure on the roster. Adding or removing the area and edge components does not touch the
-     * storage the view walks.
+     * PASS 1: a rim on a figure without an anchor stands on no area and goes.
+     */
+    for (auto figure : registry.view<PlayerSpndTag, PlayerAreaBndyTag>(entt::exclude<PlayerInpAreaComponent>)) {
+        journal.remove<PlayerAreaBndyTag>(figure);
+    }
+
+    /**
+     * PASS 2: every figure on the roster. The journal changes no storage the view walks before the level ends.
      */
     for (auto figure : registry.view<PlayerSpndTag>()) {
         const auto figure_id = static_cast<uint32_t>(figure);
+        ++walked;
 
         /**
          * STEP 1: Bound? A figure the host never bound to a plate walks unbounded; the components it carried from
          * an earlier binding go with the binding.
          */
         if (!hub::row_has(registry, figure, "HUB_PLR_AREA"_hs)) {
-            registry.remove<PlayerInpAreaComponent, PlayerInpGrndComponent, PlayerAreaBndyTag>(figure);
+            leave(figure);
             continue;
         }
         uint32_t plate = types::InvalidEntityId;
         if (!hub::try_get_u32(registry, figure_id, "HUB_PLR_AREA_PLATE"_hs, plate) || !types::is_val_entity(plate)) {
             log::error(log::ERR::CAT::HUB_NOT_FOUND, "PlayerAreaSynSystem", figure_id, "HUB_PLR_AREA_PLATE");
-            registry.remove<PlayerInpAreaComponent, PlayerInpGrndComponent, PlayerAreaBndyTag>(figure);
+            leave(figure);
             continue;
         }
+        ++bound;
 
         /**
          * STEP 2: The world place of the figure is required: a bound figure without it is a broken spawn and walks
@@ -232,7 +282,7 @@ void PlayerAreaSynSystem::tick(ecs::Registry& registry, float /*dt*/) {
         const auto* wrld = registry.try_get<PlayerStaWrldComponent>(figure);
         if (wrld == nullptr) {
             log::error(log::ERR::CAT::COMPONENT_MISSING, "PlayerAreaSynSystem", figure_id, "PlayerStaWrldComponent");
-            registry.remove<PlayerInpAreaComponent, PlayerInpGrndComponent, PlayerAreaBndyTag>(figure);
+            leave(figure);
             continue;
         }
 
@@ -242,11 +292,12 @@ void PlayerAreaSynSystem::tick(ecs::Registry& registry, float /*dt*/) {
          * declared 0.0 of an unmeasured value is no height and no place: until all three are measured the figure
          * carries no anchor, and the loss is named once.
          */
+        const auto* standing_area = registry.try_get<PlayerInpAreaComponent>(figure);
         if (!hub::is_measured(registry, plate, "SPT_POS_Z"_hs) || !hub::is_measured(registry, plate, "SPT_POS_X"_hs) ||
             !hub::is_measured(registry, plate, "SPT_POS_Y"_hs)) {
-            if (registry.all_of<PlayerInpAreaComponent>(figure)) {
+            if (standing_area != nullptr) {
                 log::warn(log::WRN::CAT::HUB_NOT_FOUND, "PlayerAreaSynSystem", plate, "SPT_POS_Z");
-                registry.remove<PlayerInpAreaComponent, PlayerInpGrndComponent, PlayerAreaBndyTag>(figure);
+                leave(figure);
             }
             continue;
         }
@@ -258,34 +309,41 @@ void PlayerAreaSynSystem::tick(ecs::Registry& registry, float /*dt*/) {
         const float level = hub::get(registry, plate, "SPT_POS_Z"_hs);
         if (!types::is_val_float(level)) {
             log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", plate, "SPT_POS_Z", level);
-            registry.remove<PlayerInpAreaComponent, PlayerInpGrndComponent, PlayerAreaBndyTag>(figure);
+            leave(figure);
             continue;
         }
         const float x = hub::get(registry, plate, "SPT_POS_X"_hs);
         if (!types::is_val_float(x)) {
             log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", plate, "SPT_POS_X", x);
-            registry.remove<PlayerInpAreaComponent, PlayerInpGrndComponent, PlayerAreaBndyTag>(figure);
+            leave(figure);
             continue;
         }
         const float z = hub::get(registry, plate, "SPT_POS_Y"_hs);
         if (!types::is_val_float(z)) {
             log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", plate, "SPT_POS_Y", z);
-            registry.remove<PlayerInpAreaComponent, PlayerInpGrndComponent, PlayerAreaBndyTag>(figure);
+            leave(figure);
             continue;
         }
 
         /**
-         * STEP 5: Lay the anchor on the figure; the first arrival is named with its plate.
+         * STEP 5: Lay the anchor on the figure; the first arrival is named with its plate. An anchor equal to the
+         * one the figure carries lays no entry.
          */
-        if (!registry.all_of<PlayerInpAreaComponent>(figure)) {
+        if (standing_area == nullptr) {
             log::info("[PlayerAreaSynSystem] figure {} walks on area plate {} (anchor {} {}, level {}, figure at {} {})",
                       figure_id, plate, x, z, level, wrld->x, wrld->y);
         }
-        auto& area = registry.get_or_emplace<PlayerInpAreaComponent>(figure);
-        area.level = level;
-        area.x = x;
-        area.z = z;
-        area.plate = plate;
+        const bool area_same = standing_area != nullptr && standing_area->level == level && standing_area->x == x &&
+                               standing_area->z == z && standing_area->plate == plate;
+        if (!area_same) {
+            PlayerInpAreaComponent area{};
+            area.level = level;
+            area.x = x;
+            area.z = z;
+            area.plate = plate;
+            journal.emplace(figure, area);
+            ++anchors;
+        }
 
         /**
          * STEP 6: The edges of the loaded raster. ase-physics asks ase-gis for them on the walking body, and the
@@ -294,42 +352,38 @@ void PlayerAreaSynSystem::tick(ecs::Registry& registry, float /*dt*/) {
          * the component goes and the figure walks unbounded until the raster around it is answered.
          */
         if (!hub::row_has(registry, figure, "HUB_GIS_GRND"_hs)) {
-            registry.remove<PlayerInpGrndComponent>(figure);
+            leave_edges(figure);
             continue;
         }
         float west = 0.0f;
         if (!hub::try_get_f32(registry, figure_id, "HUB_GIS_GRND_WEST"_hs, west) || !types::is_val_float(west)) {
             log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", figure_id, "HUB_GIS_GRND_WEST", west);
-            registry.remove<PlayerInpGrndComponent>(figure);
+            leave_edges(figure);
             continue;
         }
         float east = 0.0f;
         if (!hub::try_get_f32(registry, figure_id, "HUB_GIS_GRND_EAST"_hs, east) || !types::is_val_float(east)) {
             log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", figure_id, "HUB_GIS_GRND_EAST", east);
-            registry.remove<PlayerInpGrndComponent>(figure);
+            leave_edges(figure);
             continue;
         }
         float south = 0.0f;
         if (!hub::try_get_f32(registry, figure_id, "HUB_GIS_GRND_SOUTH"_hs, south) || !types::is_val_float(south)) {
             log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", figure_id, "HUB_GIS_GRND_SOUTH", south);
-            registry.remove<PlayerInpGrndComponent>(figure);
+            leave_edges(figure);
             continue;
         }
         float north = 0.0f;
         if (!hub::try_get_f32(registry, figure_id, "HUB_GIS_GRND_NORTH"_hs, north) || !types::is_val_float(north)) {
             log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", figure_id, "HUB_GIS_GRND_NORTH", north);
-            registry.remove<PlayerInpGrndComponent>(figure);
+            leave_edges(figure);
             continue;
         }
-        if (!registry.all_of<PlayerInpGrndComponent>(figure)) {
+        const auto* standing_grnd = registry.try_get<PlayerInpGrndComponent>(figure);
+        if (standing_grnd == nullptr) {
             log::info("[PlayerAreaSynSystem] figure {} bounded by the loaded raster (west {} east {} south {} north {})",
                       figure_id, west, east, south, north);
         }
-        auto& grnd = registry.get_or_emplace<PlayerInpGrndComponent>(figure);
-        grnd.west = west;
-        grnd.east = east;
-        grnd.south = south;
-        grnd.north = north;
 
         /**
          * STEP 7: The capsule radius of the body, the measure ase-pl-avatar laid on the figure (HUB_AVTR_RIG) and
@@ -337,17 +391,39 @@ void PlayerAreaSynSystem::tick(ecs::Registry& registry, float /*dt*/) {
          * box of PlayerSimBndySystem keeps the place at least that far in. An unmeasured skeleton is a point body:
          * radius 0. A measure that is no length keeps the radius the figure had.
          */
+        float radius = standing_grnd != nullptr ? standing_grnd->radius : 0.0f;
         if (!hub::row_has(registry, figure, "HUB_AVTR_RIG"_hs)) {
-            grnd.radius = 0.0f;
-            continue;
+            radius = 0.0f;
+        } else {
+            float measured = 0.0f;
+            if (!hub::try_get_f32(registry, figure_id, "HUB_AVTR_RIG_RADIUS_M"_hs, measured) ||
+                !types::is_val_float(measured) || types::is_neg_float(measured)) {
+                log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", figure_id, "HUB_AVTR_RIG_RADIUS_M",
+                          measured);
+            } else {
+                radius = measured;
+            }
         }
-        float radius = 0.0f;
-        if (!hub::try_get_f32(registry, figure_id, "HUB_AVTR_RIG_RADIUS_M"_hs, radius) || !types::is_val_float(radius) ||
-            types::is_neg_float(radius)) {
-            log::warn(log::WRN::CAT::VALUE_INVALID, "PlayerAreaSynSystem", figure_id, "HUB_AVTR_RIG_RADIUS_M", radius);
-            continue;
+        const bool grnd_same = standing_grnd != nullptr && standing_grnd->west == west && standing_grnd->east == east &&
+                               standing_grnd->south == south && standing_grnd->north == north &&
+                               standing_grnd->radius == radius;
+        if (!grnd_same) {
+            PlayerInpGrndComponent grnd{};
+            grnd.west = west;
+            grnd.east = east;
+            grnd.south = south;
+            grnd.north = north;
+            grnd.radius = radius;
+            journal.emplace(figure, grnd);
+            ++edges;
         }
-        grnd.radius = radius;
+    }
+
+    const int64_t pass_us = (ase::utils::monotonic_nanos() - begun_ns) / 1000;
+    if (pass_us >= PLR_AREA_SYN_LOG_US) {
+        // the parts stand in the line of pass_us, the only one the budget run keeps (D3293)
+        log::debug("[PlayerAreaSynSystem] parts: walked={} bound={} anchors={} edges={} left={} pass_us={}", walked,
+                   bound, anchors, edges, left, pass_us);
     }
 }
 

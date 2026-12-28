@@ -11,8 +11,8 @@
  * @schedule    Ingestion
  * @usecase     usecase:101588 - move player figure over ground
  * @created     2026-12-12
- * @modified    2026-12-12
- * @version     00.00.01.00002 [feat]
+ * @modified    2026-12-26
+ * @version     00.00.01.00003 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -30,13 +30,18 @@
  *   │          figure_body, area_and_water, state_values,           │
  *   │          movement_gears.jump_impulse, wire_names.figure_make  │
  *   │  WRITES: PlayerInpCtlgBodyComponent, PlayerInpCtlgArea-       │
- *   │          Component, PlayerInpCtlgStsComponent on every        │
- *   │          manager row                                          │
+ *   │          Component, PlayerInpCtlgStsComponent, PlayerInp-     │
+ *   │          CtlgSwimComponent on every manager row               │
  *   └───────────────────────────────────────────────────────────────┘
  *          │
  *          ▼
  *   PlayerHubWalkSystem (body, jump), PlayerSimBndySystem and PlayerSimWalkSystem (area), PlayerHubWatrSyncSystem
  *   (depth range), PlayerStaStsSystem, PlayerLifeSpwnSystem, PlayerLogObsvSystem (state numbers, dry depth)
+ *
+ * THROUGH THE LANE JOURNAL (register P2023, ARCH_ASE_SCHEDULE 6.1a). An input that stands is written in place; one that
+ * is new or leaves is laid or taken through the lane journal and lands at the end of the level. get_or_emplace and
+ * remove on the registry inside the level were a structural write beside the lanes, and the adapter run 1798315709
+ * named this system with 13618 us in one late step of AC-AVT-ADP-GODOT-0004.
  *
  * HUB Pattern (ARCH_ASE_HUB_HS)
  *
@@ -149,6 +154,8 @@
 #include <ase/player/types.hpp>
 // ase-types (Layer 0) for InvalidEntityId
 #include <ase/types/types.hpp>
+// a catalogue input is laid or taken through the lane journal of the level (register P2023, ARCH_ASE_SCHEDULE 6.1a)
+#include <ase/ecs/journal.hpp>
 // Logging
 #include <ase/log/log.hpp>
 
@@ -229,45 +236,75 @@ void PlayerCtlgBodySynSystem::tick(ecs::Registry& registry, float /*dt*/) {
 
     /**
      * STEP 2: Lay the numbers on every manager row, each component only with all of its rows; a component with a
-     * missing row leaves the manager, and the miss is said once by its table.
+     * missing row leaves the manager, and the miss is said once by its table. A component that stands is written in
+     * place; one that is new or leaves goes through the lane journal and lands at the end of the level (P2023).
      */
+    auto journal = ecs::journal(registry);
+    auto& body_pool = registry.storage<PlayerInpCtlgBodyComponent>();
+    auto& area_pool = registry.storage<PlayerInpCtlgAreaComponent>();
+    auto& sts_pool = registry.storage<PlayerInpCtlgStsComponent>();
+    auto& swim_pool = registry.storage<PlayerInpCtlgSwimComponent>();
     uint32_t taken = 0u;
     for (auto entity : managers) {
         if (body_rows) {
-            auto& body = registry.get_or_emplace<PlayerInpCtlgBodyComponent>(entity);
+            PlayerInpCtlgBodyComponent body{};
             body.mass_kg = mass->value;
             body.fall_mps = fall->value;
             body.rough_m = rough->value;
             body.make_hash = make->text_hash;
             body.jump_impulse = jump->value;
-        } else {
-            taken += static_cast<uint32_t>(registry.remove<PlayerInpCtlgBodyComponent>(entity));
+            if (body_pool.contains(entity)) {
+                body_pool.get(entity) = body;
+            } else {
+                journal.emplace<PlayerInpCtlgBodyComponent>(entity, body);
+            }
+        } else if (body_pool.contains(entity)) {
+            journal.remove<PlayerInpCtlgBodyComponent>(entity);
+            ++taken;
         }
         if (area_rows) {
-            auto& area = registry.get_or_emplace<PlayerInpCtlgAreaComponent>(entity);
+            PlayerInpCtlgAreaComponent area{};
             area.edge_m = edge->value;
             area.rim_m = rim->value;
             area.reach_chunks = static_cast<int32_t>(reach->value);
             area.depth_min = depth_min->value;
             area.depth_max = depth_max->value;
-        } else {
-            taken += static_cast<uint32_t>(registry.remove<PlayerInpCtlgAreaComponent>(entity));
+            if (area_pool.contains(entity)) {
+                area_pool.get(entity) = area;
+            } else {
+                journal.emplace<PlayerInpCtlgAreaComponent>(entity, area);
+            }
+        } else if (area_pool.contains(entity)) {
+            journal.remove<PlayerInpCtlgAreaComponent>(entity);
+            ++taken;
         }
         if (sts_rows) {
-            auto& sts = registry.get_or_emplace<PlayerInpCtlgStsComponent>(entity);
+            PlayerInpCtlgStsComponent sts{};
             sts.ground = static_cast<uint32_t>(ground->value);
             sts.jumping = static_cast<uint32_t>(jumping->value);
             sts.falling = static_cast<uint32_t>(falling->value);
             sts.dry_m = dry->value;
-        } else {
-            taken += static_cast<uint32_t>(registry.remove<PlayerInpCtlgStsComponent>(entity));
+            if (sts_pool.contains(entity)) {
+                sts_pool.get(entity) = sts;
+            } else {
+                journal.emplace<PlayerInpCtlgStsComponent>(entity, sts);
+            }
+        } else if (sts_pool.contains(entity)) {
+            journal.remove<PlayerInpCtlgStsComponent>(entity);
+            ++taken;
         }
         if (swim_rows) {
-            auto& swim = registry.get_or_emplace<PlayerInpCtlgSwimComponent>(entity);
+            PlayerInpCtlgSwimComponent swim{};
             swim.swimming = static_cast<uint32_t>(swimming->value);
             swim.eye_m = eye->value;
-        } else {
-            taken += static_cast<uint32_t>(registry.remove<PlayerInpCtlgSwimComponent>(entity));
+            if (swim_pool.contains(entity)) {
+                swim_pool.get(entity) = swim;
+            } else {
+                journal.emplace<PlayerInpCtlgSwimComponent>(entity, swim);
+            }
+        } else if (swim_pool.contains(entity)) {
+            journal.remove<PlayerInpCtlgSwimComponent>(entity);
+            ++taken;
         }
     }
     if (taken > 0u) {

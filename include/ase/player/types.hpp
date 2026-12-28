@@ -12,11 +12,11 @@
  *
  * @module      ase-player
  * @layer       3 (Modules)
- * @usecase     usecase:101557 - receive a spawn request
+ * @usecase     usecase:101698 - embody the player in world
  * @actor       Player Presence Steward (PLAYPRESTE)
  * @created     2025-12-01
- * @modified    2026-12-13
- * @version     00.01.43.00097 [feat]
+ * @modified    2026-12-26
+ * @version     00.01.43.00098 [feat]
  *
  * Copyright (c) Jan Ohlmann. All rights reserved.
  * Licensed to ANTARES SIMULACAO LTDA. Use is governed by LICENSE.md and PJV.md in this repository.
@@ -230,5 +230,6 @@ constexpr uint32_t PLY_CTLG_FLOAT_BYTES = 4u;           // bytes of one float fi
 constexpr uint32_t PLY_ROW_STA_DEAD = 68u;  // place of dead in state_values
 constexpr uint32_t PLY_ROW_NAME_CHANNEL_SPAWN = 69u;  // place of channel_spawn in wire_names
 constexpr uint32_t PLY_ROW_NAME_CHANNEL_STATE = 70u;  // place of channel_state in wire_names
+constexpr int64_t PLR_AREA_SYN_LOG_US = 100;  // us - a PlayerAreaSynSystem pass this long names its parts (D3293): half the 215 us of the adapter budget run of 2026-12-26
 
 }  // namespace ase::player
